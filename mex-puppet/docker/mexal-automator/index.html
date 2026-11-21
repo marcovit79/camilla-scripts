@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>mex-puppet Dashboard</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #1e1e2e;
+      color: #cdd6f4;
+      margin: 0;
+      padding: 40px 20px;
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      max-width: 600px;
+      width: 100%;
+      background: #313244;
+      border-radius: 10px;
+      padding: 28px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    h1 {
+      margin-top: 0;
+      font-size: 1.6rem;
+      border-bottom: 1px solid #45475a;
+      padding-bottom: 12px;
+    }
+    .links {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-top: 20px;
+    }
+    a.card {
+      display: block;
+      text-decoration: none;
+      background: #45475a;
+      color: #cdd6f4;
+      padding: 16px 20px;
+      border-radius: 8px;
+      transition: background 0.15s ease;
+    }
+    a.card:hover {
+      background: #585b70;
+    }
+    .card-title {
+      font-weight: 600;
+      font-size: 1.1rem;
+      color: #89b4fa;
+      margin-bottom: 4px;
+    }
+    .card-desc {
+      font-size: 0.9rem;
+      color: #bac2de;
+    }
+    .hint {
+      margin-top: 24px;
+      font-size: 0.85rem;
+      color: #a6adc8;
+      background: #181825;
+      padding: 12px 16px;
+      border-radius: 6px;
+    }
+    code {
+      color: #a6e3a1;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>mex-puppet</h1>
+    <div class="links">
+      <a class="card" href="/vnc.html?autoconnect=true">
+        <div class="card-title">noVNC Remote Desktop</div>
+        <div class="card-desc">Open the interactive VNC session in the browser (/vnc.html)</div>
+      </a>
+
+      <a class="card" href="/webdav/">
+        <div class="card-title">WebDAV — Downloaded Files</div>
+        <div class="card-desc">Browse exported files in /app/downloaded (/webdav/)</div>
+      </a>
+
+      <a class="card" href="/webdav/tmp/">
+        <div class="card-title">WebDAV — Temp &amp; OCR Screenshots</div>
+        <div class="card-desc">Browse debug screenshots and CSVs in /tmp/mex-puppet (/webdav/tmp/)</div>
+      </a>
+
+      <a class="card" id="metabase-link" href="http://localhost:3000" target="_blank" rel="noopener">
+        <div class="card-title">Metabase — Spark SQL Analytics</div>
+        <div class="card-desc">Explore Mexal views, build charts, and run SQL queries (port 3000)</div>
+      </a>
+    </div>
+
+    <div class="hint">
+      <strong>Xubuntu / Thunar WebDAV URL:</strong><br>
+      <code id="dav-url">dav://localhost:8080/webdav/</code>
+    </div>
+  </div>
+  <script>
+    document.getElementById("dav-url").textContent =
+      "dav://" + window.location.host + "/webdav/";
+    document.getElementById("metabase-link").href =
+      window.location.protocol + "//" + window.location.hostname + ":3000";
+  </script>
+</body>
+</html>
