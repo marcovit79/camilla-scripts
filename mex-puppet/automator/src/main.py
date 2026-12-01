@@ -1,4 +1,6 @@
+import os
 import time
+from datetime import datetime
 
 from selenium import webdriver
 from selenium.webdriver.firefox.options import Options
@@ -17,10 +19,18 @@ from Gui import Gui
 
 
 def main():
+  base_download_dir = os.environ.get("DOWNLOAD_DIR", "").strip()
+  if not base_download_dir:
+    raise ValueError("Environment variable DOWNLOAD_DIR must be set.")
+
+  startup_date = datetime.now().strftime("%Y-%m-%d")
+  download_dir = os.path.join(base_download_dir, startup_date)
+  os.makedirs(download_dir, exist_ok=True)
+
   prompter = Prompter()
   logger = Logger(prompter)
-  
-  cmd = MexalPuppet( logger, "/app/downloaded" )
+
+  cmd = MexalPuppet( logger, download_dir )
   gui = Gui( cmd )
   gui.start_mainloop()
 

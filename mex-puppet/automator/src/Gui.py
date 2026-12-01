@@ -12,6 +12,7 @@ import pages.ExportAliasArchivePage
 import pages.ExportFornitoriArchivePage
 import utils.DownloadManager
 import utils.RtfInventoryParser
+import generators.ArticlesGenerator
 
 class TopDateEntry(DateEntry):
   """DateEntry subclass that opens its calendar popup above the entry field."""
@@ -80,6 +81,11 @@ class Gui:
     self.export_archive_fornitori_btn = tk.Button(self.root, text="Fornitori", command=self.export_archivi_fornitori)
     self.export_archive_fornitori_btn.place(x=340, y=460, width=80, height=30)
 
+    self.generate_lbl = tk.Label(self.root, text="Generate XLSX files:")
+    self.generate_lbl.place(x=10, y=560, width=150, height=30)
+    self.generate_article_btn = tk.Button(self.root, text="Articoli", command=self.generate_articles_xlsx)
+    self.generate_article_btn.place(x=160, y=560, width=80, height=30)
+
   def start_mainloop(self):
     self.root.mainloop()
 
@@ -91,6 +97,7 @@ class Gui:
       importlib.reload(pages.ExportArticlesArchivePage)
       importlib.reload(pages.ExportAliasArchivePage)
       importlib.reload(pages.ExportFornitoriArchivePage)
+      importlib.reload(generators.ArticlesGenerator)
       importlib.reload(MexalPupet)
       self.cmd.__class__ = MexalPupet.MexalPuppet
     except Exception as e:
@@ -121,3 +128,7 @@ class Gui:
   def export_archivi_fornitori(self):
     self._reload_modules()
     self.cmd.export_archivi_fornitori()
+
+  def generate_articles_xlsx(self):
+    self._reload_modules()
+    self.cmd.generate_articles_xlsx()

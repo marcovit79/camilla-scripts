@@ -17,6 +17,7 @@ from utils.CanvasWrapper import CanvasWrapper
 from utils.KeyboardInput import KeyboardInput
 from utils.RtfInventoryParser import RtfInventoryParser
 from utils.Logger import Logger
+from generators.ArticlesGenerator import ArticlesGenerator
 
 class MexalPuppet:
 
@@ -158,3 +159,17 @@ class MexalPuppet:
       
     except Exception as e:
       self.logger.error(f"An error occurred: {e}")
+  
+  def generate_articles_xlsx(self):
+    try:
+      ts_str = datetime.now().strftime("%Y-%m-%d_%H-%M")
+      articoli_template_file = f"{self.dest_folder}/Template_Articoli_{ts_str}.xlsx"
+      
+      ### USE GENERATOR
+      generator = ArticlesGenerator( self.logger )
+      generator.download_template( articoli_template_file )
+      time.sleep(1)
+      
+    except Exception as e:
+      self.logger.error(f"An error occurred: {e}")
+

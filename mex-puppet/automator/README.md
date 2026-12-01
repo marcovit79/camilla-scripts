@@ -57,7 +57,7 @@ automator/
 ### 1. Application Entry Point & GUI (`main.py`, `Gui.py`, `MexalPupet.py`)
 
 - **`main.py`**:
-  Initializes `Prompter`, `Logger`, `MexalPuppet(logger, "/app/downloaded")`, and launches the Tkinter GUI event loop (`gui.start_mainloop()`).
+  Reads the required `DOWNLOAD_DIR` environment variable (raising a `ValueError` if unset or empty; defaults to `/app/downloaded` in `docker/mexal-automator/Dockerfile`), appends the startup date (`YYYY-MM-DD`) as a subdirectory, creates it with `os.makedirs(..., exist_ok=True)`, initializes `Prompter`, `Logger`, `MexalPuppet(logger, download_dir)`, and launches the Tkinter GUI event loop (`gui.start_mainloop()`).
 - **`Gui.py` (`Gui` & `TopDateEntry`)**:
   Provides a `450x600` Tkinter control window on the X11 desktop containing:
   - **Logs area**: Text widget (`log_dest`).
