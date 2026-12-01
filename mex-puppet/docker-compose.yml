@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: docker/mexal-automator/Dockerfile
+    environment:
+      - GDRIVE_LINK_TO_TEMPLATE__ARTICLES=${GDRIVE_LINK_TO_TEMPLATE__ARTICLES:-}
     ports:
       - "8080:6080"
     volumes:
@@ -11,6 +13,8 @@ services:
     restart: unless-stopped
 
   spark-sql:
+    profiles:
+      - analytic
     build:
       context: .
       dockerfile: docker/spark-sql/Dockerfile
@@ -32,6 +36,8 @@ services:
     restart: unless-stopped
 
   metabase:
+    profiles:
+      - analytic
     build:
       context: .
       dockerfile: docker/metabase/Dockerfile

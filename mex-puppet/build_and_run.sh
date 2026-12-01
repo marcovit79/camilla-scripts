@@ -7,8 +7,23 @@ mkdir -p "$DOWNLOADS_DIR"
 
 COMPOSE_CMD="podman-compose"
 
+# Load COMPOSE_PROFILES from .env if not already set in the environment
+if [ -z "${COMPOSE_PROFILES+x}" ] && [ -f ".env" ]; then
+  COMPOSE_PROFILES=$(grep -E '^[[:space:]]*COMPOSE_PROFILES=' .env | tail -n 1 | sed -E 's/^[[:space:]]*COMPOSE_PROFILES=//; s/^["'\'']|["'\'']$//g; s/[[:space:]]+//g')
+fi
+
+# Resolve services from COMPOSE_PROFILES so older podman-compose versions (< 1.1)
+# that ignore Compose profiles behave consistently with Docker Compose.
+SERVICES=(mexal-automator)
+if [[ ",${COMPOSE_PROFILES:-}," == *",analytic,"* || ",${COMPOSE_PROFILES:-}," == *",*,"* ]]; then
+  SERVICES+=(spark-sql metabase)
+  echo "Profile 'analytic' enabled (services: ${SERVICES[*]})"
+else
+  echo "Profile 'analytic' disabled (services: ${SERVICES[*]})"
+fi
+
 echo "Building the Docker Compose images..."
-$COMPOSE_CMD build
+$COMPOSE_CMD build "${SERVICES[@]}"
 
 echo "Starting background WebDAV sync to $DOWNLOADS_DIR..."
 (
@@ -24,6 +39,6 @@ SYNC_PID=$!
 trap 'echo "Stopping WebDAV sync (PID $SYNC_PID) and containers..."; kill "$SYNC_PID" 2>/dev/null; $COMPOSE_CMD down' EXIT INT TERM
 
 echo "Running the services with Docker Compose..."
-$COMPOSE_CMD up
+$COMPOSE_CMD up "${SERVICES[@]}"
 
 

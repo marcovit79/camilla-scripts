@@ -2,9 +2,11 @@
 
 This directory contains the Docker build definitions, process manager configurations (`supervisord`), and service scripts for the three containers orchestrated by [`docker-compose.yml`](../docker-compose.yml):
 
-1. **`mexal-automator` (`docker/mexal-automator/`)**: Virtual X11 desktop, Firefox + Selenium + OCR environment, noVNC remote desktop server, and Nginx WebDAV/reverse-proxy gateway.
-2. **`spark-sql` (`docker/spark-sql/`)**: Apache Spark 3.5.3 SQL Thrift Server (HiveServer2 JDBC) and automatic CSV-to-SQL table/view & SQL script initializer (`init-spark`).
-3. **`metabase` (`docker/metabase/`)**: Metabase BI & analytics UI pre-configured to automatically connect to the `spark-sql` Thrift Server on startup.
+1. **`mexal-automator` (`docker/mexal-automator/`)** *(base service — always enabled)*: Virtual X11 desktop, Firefox + Selenium + OCR environment, noVNC remote desktop server, and Nginx WebDAV/reverse-proxy gateway.
+2. **`spark-sql` (`docker/spark-sql/`)** *(`analytic` profile)*: Apache Spark 3.5.3 SQL Thrift Server (HiveServer2 JDBC) and automatic CSV-to-SQL table/view & SQL script initializer (`init-spark`).
+3. **`metabase` (`docker/metabase/`)** *(`analytic` profile)*: Metabase BI & analytics UI pre-configured to automatically connect to the `spark-sql` Thrift Server on startup.
+
+Enable or disable the `analytic` profile via `COMPOSE_PROFILES=analytic` (or `COMPOSE_PROFILES=` to disable) in `.env`, or pass `--profile analytic` with `docker compose`.
 
 ---
 

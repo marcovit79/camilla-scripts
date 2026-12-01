@@ -145,17 +145,25 @@ flowchart LR
 
 ## Getting Started
 
-### 1. Configure Metabase Credentials (`.env`)
+### 1. Configure Environment & Profiles (`.env`)
 
-Before starting the stack, create or edit the `.env` file in the `mex-puppet/` directory (next to `docker-compose.yml`) to set your Metabase administrator email and password:
+Before starting the stack, create or edit the `.env` file in the `mex-puppet/` directory (next to `docker-compose.yml`):
 
 ```dotenv
+# Enable the optional analytics stack (spark-sql + metabase).
+# Leave empty (COMPOSE_PROFILES=) or comment out to run only mexal-automator.
+COMPOSE_PROFILES=analytic
+
 MB_ADMIN_EMAIL=admin@mex-puppet.local
 MB_ADMIN_PASSWORD=your-strong-password-123
 ```
 
+- **Compose Profiles (`COMPOSE_PROFILES`)**: `mexal-automator` is a base service and always starts. `spark-sql` and `metabase` belong to the `analytic` profile:
+  - Set `COMPOSE_PROFILES=analytic` to run all three containers.
+  - Set `COMPOSE_PROFILES=` (or comment it out) to disable `spark-sql` and `metabase` and run only `mexal-automator`.
+  - With Docker Compose, you can also override `.env` per command via `docker compose --profile analytic up --build`.
 - **Security**: `.env` is listed in `.gitignore` so your credentials are never committed to version control.
-- **Required Variables**: Both `MB_ADMIN_EMAIL` and `MB_ADMIN_PASSWORD` must be set. If either variable is missing or empty, the Metabase initialization script will print an error message and stop startup immediately.
+- **Required Variables (when `analytic` is enabled)**: Both `MB_ADMIN_EMAIL` and `MB_ADMIN_PASSWORD` must be set when running `metabase`. If either variable is missing or empty, the Metabase initialization script will print an error message and stop startup immediately.
 - **Password Requirements**: Metabase requires passwords to be at least 6 characters long and contain at least 1 digit.
 - **Shared Credentials**: Both `metabase` (initial setup & Spark registration) and `spark-sql` (automatic post-refresh schema sync) read these variables from `.env`.
 - **Changing Credentials After First Boot**: First-boot setup only runs when the `metabase_data` volume is empty. To change credentials later, either update them in Metabase (**Account Settings**) and update `.env` to match, or remove the `metabase_data` volume and restart the stack.

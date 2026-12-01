@@ -58,6 +58,8 @@ COPY docker/mexal-automator/nginx.conf .
 COPY docker/mexal-automator/index.html .
 COPY automator/src/ ./src
 
+ENV DOWNLOAD_DIR=/app/downloaded
+
 EXPOSE 6080
 
 # 9. Run the automator script
