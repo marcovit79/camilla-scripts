@@ -18,6 +18,7 @@ from utils.KeyboardInput import KeyboardInput
 from utils.RtfInventoryParser import RtfInventoryParser
 from utils.Logger import Logger
 from generators.ArticlesGenerator import ArticlesGenerator
+from generators.CreateArticles import CreateArticles
 
 class MexalPuppet:
 
@@ -169,6 +170,9 @@ class MexalPuppet:
       generator = ArticlesGenerator( self.logger )
       generator.download_template( articoli_template_file )
       time.sleep(1)
+
+      creator = CreateArticles( self.logger )
+      creator.main( [self.dest_folder], modello_path=articoli_template_file )
       
     except Exception as e:
       self.logger.error(f"An error occurred: {e}")

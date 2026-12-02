@@ -13,6 +13,7 @@ import pages.ExportFornitoriArchivePage
 import utils.DownloadManager
 import utils.RtfInventoryParser
 import generators.ArticlesGenerator
+import generators.CreateArticles
 
 class TopDateEntry(DateEntry):
   """DateEntry subclass that opens its calendar popup above the entry field."""
@@ -98,6 +99,7 @@ class Gui:
       importlib.reload(pages.ExportAliasArchivePage)
       importlib.reload(pages.ExportFornitoriArchivePage)
       importlib.reload(generators.ArticlesGenerator)
+      importlib.reload(generators.CreateArticles)
       importlib.reload(MexalPupet)
       self.cmd.__class__ = MexalPupet.MexalPuppet
     except Exception as e:
