@@ -5,7 +5,11 @@ DOWNLOADS_DIR="$(pwd)/downloads"
 
 mkdir -p "$DOWNLOADS_DIR"
 
-COMPOSE_CMD="podman-compose"
+# Load COMPOSE_CMD from .env if not already set in the environment
+if [ -z "${COMPOSE_CMD+x}" ] && [ -f ".env" ]; then
+  COMPOSE_CMD=$(grep -E '^[[:space:]]*COMPOSE_CMD=' .env | tail -n 1 | sed -E 's/^[[:space:]]*COMPOSE_CMD=//; s/\r$//; s/^[[:space:]]+|[[:space:]]+$//g; s/^["'\'']|["'\'']$//g; s/^[[:space:]]+|[[:space:]]+$//g')
+fi
+COMPOSE_CMD="${COMPOSE_CMD:-docker compose}"
 
 # Load COMPOSE_PROFILES from .env if not already set in the environment
 if [ -z "${COMPOSE_PROFILES+x}" ] && [ -f ".env" ]; then
