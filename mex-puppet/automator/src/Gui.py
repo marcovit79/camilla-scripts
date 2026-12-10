@@ -43,49 +43,49 @@ class Gui:
     self.cmd = cmd
     self.root = tk.Tk()
     self.root.title("mex-puppet")
-    self.root.geometry("450x600+20+340")
+    self.root.geometry("450x540+20+340")
 
     self.logs = tk.Label(self.root, text="Logs")
     self.logs.place(x=16, y=10, width=90, height=26)
 
     self.log_dest = tk.Text(self.root)
-    self.log_dest.place(x=10, y=40, width=420, height=300)
+    self.log_dest.place(x=10, y=40, width=420, height=200)
 
     self.separator1 = ttk.Separator(self.root, orient="horizontal")
-    self.separator1.place(x=10, y=350, width=380, height=20)
+    self.separator1.place(x=10, y=250, width=380, height=20)
 
     self.start = tk.Button(self.root, text="Open", command=self.go_to_login_page)
-    self.start.place(x=10, y=360, width=120, height=30)
+    self.start.place(x=10, y=260, width=120, height=30)
 
     self.login = tk.Button(self.root, text="Login", command=self.do_login_and_choose_role)
-    self.login.place(x=140, y=360, width=120, height=30)
+    self.login.place(x=140, y=260, width=120, height=30)
 
     self.export_inventario_btn = tk.Button(self.root, text="Esporta Inventario", command=self.export_inventario)
-    self.export_inventario_btn.place(x=10, y=410, width=150, height=30)
+    self.export_inventario_btn.place(x=10, y=310, width=150, height=30)
 
     self.ref_date_label = tk.Label(self.root, text="Data rif.:")
-    self.ref_date_label.place(x=170, y=410, width=70, height=30)
+    self.ref_date_label.place(x=170, y=310, width=70, height=30)
 
     self.ref_date_entry = TopDateEntry(
       self.root,
       date_pattern="dd/mm/yyyy",
       locale="it_IT",
     )
-    self.ref_date_entry.place(x=245, y=410, width=120, height=30)
+    self.ref_date_entry.place(x=245, y=310, width=120, height=30)
 
     self.exp_archive_lbl = tk.Label(self.root, text="Esporta archivi CSV:")
-    self.exp_archive_lbl.place(x=10, y=460, width=150, height=30)
+    self.exp_archive_lbl.place(x=10, y=360, width=150, height=30)
     self.export_archive_article_btn = tk.Button(self.root, text="Articoli", command=self.export_archivi_articoli)
-    self.export_archive_article_btn.place(x=160, y=460, width=80, height=30)
+    self.export_archive_article_btn.place(x=160, y=360, width=80, height=30)
     self.export_archive_alias_btn = tk.Button(self.root, text="Alias", command=self.export_archivi_alias)
-    self.export_archive_alias_btn.place(x=250, y=460, width=80, height=30)
+    self.export_archive_alias_btn.place(x=250, y=360, width=80, height=30)
     self.export_archive_fornitori_btn = tk.Button(self.root, text="Fornitori", command=self.export_archivi_fornitori)
-    self.export_archive_fornitori_btn.place(x=340, y=460, width=80, height=30)
+    self.export_archive_fornitori_btn.place(x=340, y=360, width=80, height=30)
 
     self.generate_lbl = tk.Label(self.root, text="Generate XLSX files:")
-    self.generate_lbl.place(x=10, y=560, width=150, height=30)
+    self.generate_lbl.place(x=10, y=460, width=150, height=30)
     self.generate_article_btn = tk.Button(self.root, text="Articoli", command=self.generate_articles_xlsx)
-    self.generate_article_btn.place(x=160, y=560, width=80, height=30)
+    self.generate_article_btn.place(x=160, y=460, width=80, height=30)
 
   def start_mainloop(self):
     self.root.mainloop()

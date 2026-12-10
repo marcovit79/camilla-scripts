@@ -93,6 +93,11 @@
         <div class="card-title">Metabase — Spark SQL Analytics</div>
         <div class="card-desc">Explore Mexal views, build charts, and run SQL queries (port 3000)</div>
       </a>
+
+      <a class="card" id="duckdb-ui-link" href="http://duckdb.localhost:8080/" target="_blank" rel="noopener">
+        <div class="card-title">DuckDB UI — Local SQL Analytics</div>
+        <div class="card-desc">Explore Mexal CSV views and run DuckDB SQL queries (duckdb.localhost)</div>
+      </a>
     </div>
 
     <div class="hint">
@@ -105,6 +110,9 @@
       "dav://" + window.location.host + "/webdav/";
     document.getElementById("metabase-link").href =
       window.location.protocol + "//" + window.location.hostname + ":3000";
+    const duckdbPort = window.location.port ? ":" + window.location.port : "";
+    document.getElementById("duckdb-ui-link").href =
+      window.location.protocol + "//duckdb.localhost" + duckdbPort + "/";
   </script>
 </body>
 </html>

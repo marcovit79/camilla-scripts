@@ -1,6 +1,7 @@
 #!/bin/bash
 
-WEBDAV_URL="http://localhost:8080/webdav/"
+export BIND_HOST="127.0.0.1"
+WEBDAV_URL="http://127.0.0.1:8080/webdav/"
 DOWNLOADS_DIR="$(pwd)/downloads"
 
 mkdir -p "$DOWNLOADS_DIR"

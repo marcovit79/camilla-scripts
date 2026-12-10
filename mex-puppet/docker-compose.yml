@@ -6,7 +6,7 @@ services:
     environment:
       - GDRIVE_LINK_TO_TEMPLATE__ARTICLES=${GDRIVE_LINK_TO_TEMPLATE__ARTICLES:-}
     ports:
-      - "8080:6080"
+      - "${BIND_HOST:-127.0.0.1}:8080:6080"
     volumes:
       - ./automator/src:/app/src
       - downloaded_files:/app/downloaded
@@ -27,8 +27,8 @@ services:
       - METABASE_ADMIN_EMAIL=${MB_ADMIN_EMAIL:-}
       - METABASE_ADMIN_PASSWORD=${MB_ADMIN_PASSWORD:-}
     ports:
-      - "10000:10000"
-      - "4040:4040"
+      - "${BIND_HOST:-127.0.0.1}:10000:10000"
+      - "${BIND_HOST:-127.0.0.1}:4040:4040"
     volumes:
       - downloaded_files:/app/downloaded
       - ./init-spark/src:/opt/spark/scripts/src:ro
@@ -54,7 +54,7 @@ services:
       - SPARK_PASSWORD=
       - SPARK_JDBC_FLAGS=
     ports:
-      - "3000:3000"
+      - "${BIND_HOST:-127.0.0.1}:3000:3000"
     volumes:
       - metabase_data:/metabase-data
     depends_on:

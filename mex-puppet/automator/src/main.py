@@ -1,5 +1,6 @@
 import os
 import time
+import duckdb
 from datetime import datetime
 
 from selenium import webdriver
@@ -16,6 +17,7 @@ from utils.KeyboardInput import KeyboardInput
 from utils.Logger import Logger
 from MexalPupet import MexalPuppet
 from Gui import Gui
+from csv_db.DuckDbInitializer import DuckDbInitializer
 
 
 def main():
@@ -29,6 +31,18 @@ def main():
 
   prompter = Prompter()
   logger = Logger(prompter)
+
+  con = duckdb.connect(":memory:")
+  try:
+    db_initializer = DuckDbInitializer(
+      csvFolder=base_download_dir,
+      connection=con,
+      recreateTables=True,
+    )
+    db_initializer.main()
+  except Exception as exc:
+    logger.error(f"Error initializing DuckDB views: {exc}")
+  con.execute("CALL start_ui_server();")
 
   cmd = MexalPuppet( logger, download_dir )
   gui = Gui( cmd )
