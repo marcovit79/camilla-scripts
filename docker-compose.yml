@@ -11,8 +11,8 @@ services:
     ports:
       - "${BIND_HOST:-127.0.0.1}:8080:6080"
     volumes:
-      - ./automator/src:/app/src
-      - ./automator/sql:/app/sql:ro
+      - ./mex-puppet/automator/src:/app/src
+      - ./mex-puppet/automator/sql:/app/sql:ro
       - downloaded_files:/app/downloaded
     restart: unless-stopped
 
@@ -35,8 +35,8 @@ services:
       - "${BIND_HOST:-127.0.0.1}:4040:4040"
     volumes:
       - downloaded_files:/app/downloaded
-      - ./init-spark/src:/opt/spark/scripts/src:ro
-      - ./init-spark/sql:/opt/spark/scripts/sql:ro
+      - ./mex-puppet/init-spark/src:/opt/spark/scripts/src:ro
+      - ./mex-puppet/init-spark/sql:/opt/spark/scripts/sql:ro
     restart: unless-stopped
 
   metabase:

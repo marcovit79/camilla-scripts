@@ -49,15 +49,15 @@ RUN mkdir -p /home/appuser/.fluxbox && \
 USER appuser
 
 # 4. Copy and install Python requirements
-COPY automator/requirements.txt .
+COPY mex-puppet/automator/requirements.txt .
 RUN pip install --upgrade pip==26.2.2
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY docker/mexal-automator/supervisord.conf .
 COPY docker/mexal-automator/nginx.conf .
 COPY docker/mexal-automator/index.html .
-COPY automator/src/ ./src
-COPY automator/sql/ ./sql
+COPY mex-puppet/automator/src/ ./src
+COPY mex-puppet/automator/sql/ ./sql
 
 ENV DOWNLOAD_DIR=/app/downloaded
 ENV SQL_SCRIPT_DIR=/app/sql

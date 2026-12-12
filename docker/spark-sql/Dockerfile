@@ -17,8 +17,8 @@ COPY docker/spark-sql/requirements.txt .
 RUN pip3 install --no-cache-dir --break-system-packages -r requirements.txt || \
     pip3 install --no-cache-dir -r requirements.txt
 
-COPY init-spark/src/ ./src
-COPY init-spark/sql/ ./sql
+COPY mex-puppet/init-spark/src/ ./src
+COPY mex-puppet/init-spark/sql/ ./sql
 COPY docker/spark-sql/supervisord.conf .
 RUN chmod +x /opt/spark/scripts/src/main.py && \
     mkdir -p /tmp/spark-warehouse /app/downloaded && \

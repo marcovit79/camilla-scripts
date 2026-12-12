@@ -151,6 +151,7 @@ Configured via `.env` (gitignored) and passed into `docker-compose.yml`:
 | :--- | :--- | :--- | :--- | :--- |
 | `downloaded_files` *(named volume)* | `/app/downloaded` (R/W) | `/app/downloaded` (R/W) | — | Shared storage where `mexal-automator` writes exported `.csv`/`.rtf` files and `spark-sql` reads them as SQL tables. |
 | `metabase_data` *(named volume)* | — | — | `/metabase-data` (R/W) | Persists Metabase's embedded H2 database (users, saved questions, dashboards, and Spark SQL connection). |
-| `./automator/src` *(bind mount)* | `/app/src` (R/W) | — | — | Live-mounts the Python automation source code so edits on the host are immediately available via GUI hot-reloading. |
-| `./init-spark/src` *(bind mount)* | — | `/opt/spark/scripts/src` (RO) | — | Live-mounts the `init-spark` Python package so updates take effect without rebuilding the `spark-sql` image. |
-| `./init-spark/sql` *(bind mount)* | — | `/opt/spark/scripts/sql` (RO) | — | Live-mounts custom `.sql` scripts executed in alphabetical order by `init-spark`. |
+| `./mex-puppet/automator/src` *(bind mount)* | `/app/src` (R/W) | — | — | Live-mounts the Python automation source code so edits on the host are immediately available via GUI hot-reloading. |
+| `./mex-puppet/automator/sql` *(bind mount)* | `/app/sql` (RO) | — | — | Live-mounts SQL scripts used by the automator. |
+| `./mex-puppet/init-spark/src` *(bind mount)* | — | `/opt/spark/scripts/src` (RO) | — | Live-mounts the `init-spark` Python package so updates take effect without rebuilding the `spark-sql` image. |
+| `./mex-puppet/init-spark/sql` *(bind mount)* | — | `/opt/spark/scripts/sql` (RO) | — | Live-mounts custom `.sql` scripts executed in alphabetical order by `init-spark`. |
