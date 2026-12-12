@@ -25,7 +25,7 @@ class PrintInventoryPage:
     try:
       self.canvas_wrapper.init_text_data()
       type_pos = self.canvas_wrapper.get_line_position( type_string )
-      button_pos = self.canvas_wrapper.get_word_position_inside_line( "^.*Seleziona ?X? ?Chiudi$", "Seleziona" )
+      button_pos = self.canvas_wrapper.get_word_position_inside_line( "^.*Seleziona ?X? ?Chiudi$", "Seleziona", case_sensitive = False )
         
       if self.do_hightlight:
         self.canvas_wrapper.highlight([ type_pos, button_pos ])

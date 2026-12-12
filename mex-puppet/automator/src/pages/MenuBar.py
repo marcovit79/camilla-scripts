@@ -32,7 +32,7 @@ class MenuBar:
   def select_command( self, menu, submenus, case_sensitive=True ):
     try:
       time.sleep( 1 )
-      if self._select_menu( menu, case_sensitive):
+      if menu == None or self._select_menu( menu, case_sensitive):
         for lvl, submenu in enumerate( submenus ):
           time.sleep( 1 )
           if not self._select_submenu( lvl, submenu, case_sensitive):

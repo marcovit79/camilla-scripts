@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
 import duckdb
@@ -98,6 +99,38 @@ class SqlClient:
         return []
 
       return [dict(zip(col_names, row)) for row in rows]
+    finally:
+      cursor.close()
+
+  def iterQueryBatches(
+    self,
+    statement: str,
+    args: list[Any] | tuple[Any, ...] | dict[str, Any] | None = None,
+    batchSize: int = 5000,
+  ) -> Iterator[tuple[list[str], list[tuple[Any, ...]]]]:
+    """
+    Executes `statement` and yields `(column_names, rows)` chunks of up to
+    `batchSize` tuples (always yielding at least once with `rows=[]` when the
+    query returns zero rows so callers can still write CSV headers).
+    """
+    self.ensureConnection()
+    cursor = self._conn.cursor()
+    try:
+      if args is not None:
+        cursor.execute(statement, args)
+      else:
+        cursor.execute(statement)
+
+      col_names = [col[0] for col in (cursor.description or [])]
+      yielded = False
+      while True:
+        rows = cursor.fetchmany(batchSize)
+        if not rows:
+          if not yielded:
+            yield col_names, []
+          break
+        yielded = True
+        yield col_names, rows
     finally:
       cursor.close()
 

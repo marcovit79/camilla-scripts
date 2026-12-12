@@ -18,3 +18,6 @@ class KeyboardInput:
 
   def send_backspace( self, count=1 ):
     return self.send_characters(Keys.BACKSPACE * count)
+  
+  def send_enter( self, count=1 ):
+    return self.send_characters(Keys.ENTER * count)

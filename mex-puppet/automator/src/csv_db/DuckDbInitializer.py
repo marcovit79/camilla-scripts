@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-import argparse
+import csv
+from datetime import date, datetime, timezone
+from decimal import Decimal
+import math
 import os
-import sys
+from typing import Any
+from zoneinfo import ZoneInfo
 
 import duckdb
 
@@ -24,37 +28,32 @@ class DuckDbInitializer:
   `<group>`), and custom SQL script execution in DuckDB.
   """
 
+  ITALY_TIMEZONE = ZoneInfo("Europe/Rome")
+
   def __init__(
     self,
-    args: list[str] | None = None,
-    *,
     csvFolder: str | None = None,
     sqlScriptFolder: str | None = None,
     databasePath: str | None = None,
     connection: duckdb.DuckDBPyConnection | None = None,
     recreateTables: bool | None = None,
   ):
-    self._csvFolder = ""
-    self._sqlScriptFolder = ""
-    self._databasePath = ":memory:"
     self._connection = connection
+    self._csvFolder = ""
+    self._sqlScriptFolder = os.environ.get(
+      "SQL_SCRIPT_DIR",
+      os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        "sql",
+      ),
+    )
+    self._databasePath = ":memory:"
     self._recreateTables = True
     self._csvRepository: CsvRepository | None = None
     self._sqlScriptRepository: SqlScriptRepository | None = None
     self._sqlClient: SqlClient | None = None
     self._transformerFactory: Csv2ViewTransformerFactory | None = None
-
-    has_programmatic_args = any(
-      val is not None
-      for val in (csvFolder, sqlScriptFolder, databasePath, connection, recreateTables)
-    )
-    if args is not None:
-      self._parseArguments(args)
-    elif has_programmatic_args:
-      self._parseArguments([])
-    else:
-      self._parseArguments(sys.argv[1:])
-
+    
     if csvFolder is not None:
       self._csvFolder = csvFolder
     if sqlScriptFolder is not None:
@@ -85,69 +84,7 @@ class DuckDbInitializer:
   def recreateTables(self) -> bool:
     return self._recreateTables
 
-  def _parseArguments(self, args: list[str] | None = None) -> None:
-    """
-    Reads command-line arguments and environment variables (DOWNLOAD_DIR,
-    SQL_SCRIPT_DIR, DUCKDB_PATH, RECREATE_TABLES) to configure `csvFolder`,
-    `sqlScriptFolder`, `databasePath`, and `recreateTables`.
-    """
-    default_folder = os.environ.get("DOWNLOAD_DIR", "/app/downloaded")
-    default_sql_folder = os.environ.get(
-      "SQL_SCRIPT_DIR",
-      os.path.join(os.path.dirname(os.path.abspath(__file__)), "sql"),
-    )
-    default_db_path = os.environ.get("DUCKDB_PATH", ":memory:")
-    env_recreate = os.environ.get("RECREATE_TABLES", "true").strip().lower() not in (
-      "0",
-      "false",
-      "no",
-    )
-
-    parser = argparse.ArgumentParser(
-      description="Initialize DuckDB lazy CSV views and custom SQL scripts."
-    )
-    parser.add_argument(
-      "--csv-folder",
-      default=default_folder,
-      help=f"Directory containing exported CSV files (default: {default_folder})",
-    )
-    parser.add_argument(
-      "--sql-script-folder",
-      default=default_sql_folder,
-      help=f"Directory containing .sql script files to execute (default: {default_sql_folder})",
-    )
-    parser.add_argument(
-      "--db-path",
-      "--connection-url",
-      dest="db_path",
-      default=default_db_path,
-      help=f"DuckDB database file path or ':memory:' (default: {default_db_path})",
-    )
-    recreate_group = parser.add_mutually_exclusive_group()
-    recreate_group.add_argument(
-      "--recreate-tables",
-      dest="recreate_tables",
-      action="store_true",
-      default=env_recreate,
-      help="Recreate per-file views even if they already exist (default).",
-    )
-    recreate_group.add_argument(
-      "--no-recreate-tables",
-      "--skip-existing-tables",
-      dest="recreate_tables",
-      action="store_false",
-      help="Do not recreate per-file views that already exist in DuckDB.",
-    )
-
-    parsed = parser.parse_args(args if args is not None else [])
-    self._csvFolder = parsed.csv_folder
-    self._sqlScriptFolder = parsed.sql_script_folder
-    self._databasePath = parsed.db_path
-    self._recreateTables = bool(parsed.recreate_tables)
-
-  # Alias matching diagram method name
-  parseArguments = _parseArguments
-
+  
   def _initCsvRepository(self, csvFolder: str) -> None:
     """Instantiates CsvRepository(csvFolder) and assigns it to `self._csvRepository`."""
     self._csvRepository = CsvRepository(csvFolder, recursive=True)
@@ -350,7 +287,7 @@ class DuckDbInitializer:
 
   executeAllSqlScripts = _executeAllSqlScripts
 
-  def main(self) -> None:
+  def updateTablesFromFiles(self) -> None:
     """
     Executes the end-to-end initialization workflow:
     1. Initializes csvRepository, sqlScriptRepository, sqlClient, and transformerFactory.
@@ -398,4 +335,127 @@ class DuckDbInitializer:
         print("No supported CSV views were registered; skipping SQL scripts.")
     finally:
       if self._sqlClient is not None:
+        self._sqlClient.close()
+
+  @classmethod
+  def _formatCsvValue(cls, value: Any, *, assumeUtc: bool = False) -> str:
+    """
+    Formats a Python/DuckDB cell value for Italian-locale UTF-8 CSV export:
+    - None -> ''
+    - bool -> 'true' / 'false'
+    - datetime -> 'YYYY-MM-DDTHH:MM:SS CET/CEST' (Europe/Rome timezone)
+    - date -> 'YYYY-MM-DD'
+    - Decimal / float -> comma decimal separator (no scientific notation for normal ranges)
+    - other -> str(value)
+    """
+    if value is None:
+      return ""
+    if isinstance(value, bool):
+      return "true" if value else "false"
+    if isinstance(value, datetime):
+      if value.tzinfo is None:
+        dt_rome = (
+          value.replace(tzinfo=timezone.utc).astimezone(cls.ITALY_TIMEZONE)
+          if assumeUtc
+          else value.replace(tzinfo=cls.ITALY_TIMEZONE)
+        )
+      else:
+        dt_rome = value.astimezone(cls.ITALY_TIMEZONE)
+      return dt_rome.strftime("%Y-%m-%dT%H:%M:%S %Z")
+    if isinstance(value, date):
+      return value.strftime("%Y-%m-%d")
+    if isinstance(value, Decimal):
+      if value.is_nan() or value.is_infinite():
+        return str(value)
+      return format(value, "f").replace(".", ",")
+    if isinstance(value, float):
+      if math.isnan(value) or math.isinf(value):
+        return str(value)
+      dec = Decimal(str(value))
+      exp = dec.as_tuple().exponent
+      if isinstance(exp, int) and abs(exp) <= 20:
+        return format(dec, "f").replace(".", ",")
+      return repr(value).replace(".", ",")
+    return str(value)
+
+  def exportViewToCsv(
+    self,
+    viewName: str,
+    outputCsvPath: str,
+    batchSize: int = 5000,
+  ) -> str:
+    """
+    Exports `viewName` from DuckDB to a UTF-8 semicolon-delimited CSV file with
+    a header row, Italian comma decimal separator, ISO dates (`YYYY-MM-DD`),
+    and Italian timestamps (`YYYY-MM-DDTHH:MM:SS CET/CEST`).
+    Returns the absolute path of the written CSV file.
+    """
+    clean_view = str(viewName or "").strip()
+    if not clean_view:
+      raise ValueError("viewName must be a non-empty string.")
+    if not outputCsvPath or not str(outputCsvPath).strip():
+      raise ValueError("outputCsvPath must be a non-empty string.")
+
+    abs_output = os.path.abspath(outputCsvPath)
+    parent_dir = os.path.dirname(abs_output)
+    if parent_dir:
+      os.makedirs(parent_dir, exist_ok=True)
+
+    created_client = self._sqlClient is None or not self._sqlClient.checkConnection()
+    if created_client:
+      self._initSqlClient(self._databasePath)
+
+    try:
+      if not self._tableExists(clean_view):
+        raise ValueError(f"View or table '{clean_view}' does not exist in DuckDB.")
+
+      escaped_view = clean_view.replace('"', '""')
+      schema_rows = self._sqlClient.doSql(f'DESCRIBE "{escaped_view}"')
+      select_exprs: list[str] = []
+      utc_tz_indices: set[int] = set()
+      for idx, col_meta in enumerate(schema_rows):
+        col_name = str(col_meta.get("column_name", ""))
+        col_type = str(col_meta.get("column_type", "")).upper()
+        escaped_col = col_name.replace('"', '""')
+        if col_type in ("TIMESTAMP WITH TIME ZONE", "TIMESTAMPTZ"):
+          # Convert TIMESTAMPTZ to naive UTC TIMESTAMP in SQL so DuckDB does not
+          # require the third-party `pytz` package when materializing Python rows.
+          select_exprs.append(f'("{escaped_col}" AT TIME ZONE \'UTC\') AS "{escaped_col}"')
+          utc_tz_indices.add(idx)
+        else:
+          select_exprs.append(f'"{escaped_col}"')
+
+      select_sql = (
+        f'SELECT {", ".join(select_exprs)} FROM "{escaped_view}"'
+        if select_exprs
+        else f'SELECT * FROM "{escaped_view}"'
+      )
+
+      with open(abs_output, "w", encoding="utf-8", newline="") as csv_file:
+        writer = csv.writer(
+          csv_file,
+          delimiter=";",
+          quoting=csv.QUOTE_MINIMAL,
+          lineterminator="\n",
+        )
+        header_written = False
+        for col_names, rows in self._sqlClient.iterQueryBatches(
+          select_sql,
+          batchSize=batchSize,
+        ):
+          if not header_written:
+            writer.writerow(col_names)
+            header_written = True
+          for row in rows:
+            writer.writerow(
+              [
+                self._formatCsvValue(val, assumeUtc=(idx in utc_tz_indices))
+                for idx, val in enumerate(row)
+              ]
+            )
+
+      print(f'Exported view "{clean_view}" to \'{abs_output}\'.')
+      return abs_output
+    finally:
+      if created_client and self._sqlClient is not None:
         self._sqlClient.close()

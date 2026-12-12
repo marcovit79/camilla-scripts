@@ -50,6 +50,20 @@ class CsvGroup(Enum):
       re.IGNORECASE,
     ),
   )
+  ARTICLES_NATURES = (
+    "articles_natures",
+    re.compile(
+      r"^(?:articles_natures)_(?P<export_date>\d{4}-\d{2}-\d{2})_(?P<export_time>\d{2}-\d{2})\.csv$",
+      re.IGNORECASE,
+    ),
+  )
+  ARTICLES_CATEGORIES = (
+    "articles_categories",
+    re.compile(
+      r"^(?:articles_categories)_(?P<export_date>\d{4}-\d{2}-\d{2})_(?P<export_time>\d{2}-\d{2})\.csv$",
+      re.IGNORECASE,
+    ),
+  )
 
   def __init__(self, group_name: str, filename_regex: re.Pattern):
     self._group_name = group_name

@@ -54,4 +54,20 @@ class ChooseRolePage:
       self.canvas_wrapper.highlight([])
     
     self.canvas_wrapper.click(button_pos)
+  
+  def clean_main_menu( self ):
+    line_pos = self.canvas_wrapper.wait_for_line( \
+        self.APPLICATION_LOADING_MAX_SECONDS, \
+        r"^.*Chiudi.*$" \
+      )
+    line_pos['center']['x'] = line_pos['left'] + line_pos['width'] - 20
+    
+    if self.do_hightlight:
+      self.canvas_wrapper.highlight([ line_pos ])
+      time.sleep(5)
+      self.canvas_wrapper.highlight([])
+    
+    self.canvas_wrapper.click(line_pos)
+    
+       
     

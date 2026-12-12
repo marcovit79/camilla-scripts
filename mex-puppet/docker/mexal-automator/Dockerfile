@@ -57,8 +57,10 @@ COPY docker/mexal-automator/supervisord.conf .
 COPY docker/mexal-automator/nginx.conf .
 COPY docker/mexal-automator/index.html .
 COPY automator/src/ ./src
+COPY automator/sql/ ./sql
 
 ENV DOWNLOAD_DIR=/app/downloaded
+ENV SQL_SCRIPT_DIR=/app/sql
 
 EXPOSE 6080
 

@@ -15,9 +15,9 @@ CREATE OR REPLACE VIEW foglio_articoli_no_formule AS
     ) AS coeff_um1_to_um2_articolo,
     art_1.ARALT AS cod_barre_articolo,
     art_1.GRPMERCE AS codice_categoria,
-    'DA TROVARE' AS descrizione_categoria,
+    art_cat.Descrizione AS descrizione_categoria,
     art_1.NATURA AS codice_tipologia,
-    'DA TROVARE' AS descrizione_tipologia,
+    nat.Descrizione AS descrizione_tipologia,
     art_1.ARFOR_1 AS codice_fornitore,
     (
       CASE
@@ -53,6 +53,10 @@ CREATE OR REPLACE VIEW foglio_articoli_no_formule AS
       ON f.pccod = art_1.arfor_1
     LEFT JOIN articles_5_prices art_5
       ON art_5.arcod = art_1.arcod
+    LEFT JOIN articles_natures nat
+      ON art_1.NATURA = nat.Codice
+    LEFT JOIN articles_categories art_cat
+      ON art_1.GRPMERCE = art_cat.Codice
 ;
 
 === Definisci vista foglio articoli del drive magazzino con anche le formule

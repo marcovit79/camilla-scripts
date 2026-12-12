@@ -7,13 +7,17 @@ from tkcalendar import DateEntry
 
 import MexalPupet
 import pages.PrintInventoryPage
+import pages.PrintArticlesNaturePage
 import pages.ExportArticlesArchivePage
 import pages.ExportAliasArchivePage
 import pages.ExportFornitoriArchivePage
+import pages.PrintArticlesCategoriesPage
 import utils.DownloadManager
 import utils.RtfInventoryParser
+import utils.TelegramBoot
 import generators.ArticlesGenerator
 import generators.CreateArticles
+import csv_db.DuckDbInitializer
 
 class TopDateEntry(DateEntry):
   """DateEntry subclass that opens its calendar popup above the entry field."""
@@ -55,10 +59,13 @@ class Gui:
     self.separator1.place(x=10, y=250, width=380, height=20)
 
     self.start = tk.Button(self.root, text="Open", command=self.go_to_login_page)
-    self.start.place(x=10, y=260, width=120, height=30)
+    self.start.place(x=10, y=260, width=80, height=30)
 
     self.login = tk.Button(self.root, text="Login", command=self.do_login_and_choose_role)
-    self.login.place(x=140, y=260, width=120, height=30)
+    self.login.place(x=95, y=260, width=80, height=30)
+
+    self.logout = tk.Button(self.root, text="Logout", command=self.do_logout)
+    self.logout.place(x=180, y=260, width=80, height=30)
 
     self.export_inventario_btn = tk.Button(self.root, text="Esporta Inventario", command=self.export_inventario)
     self.export_inventario_btn.place(x=10, y=310, width=150, height=30)
@@ -81,11 +88,20 @@ class Gui:
     self.export_archive_alias_btn.place(x=250, y=360, width=80, height=30)
     self.export_archive_fornitori_btn = tk.Button(self.root, text="Fornitori", command=self.export_archivi_fornitori)
     self.export_archive_fornitori_btn.place(x=340, y=360, width=80, height=30)
+    self.export_archive_nature_btn = tk.Button(self.root, text="Nature Art.", command=self.export_articles_nature)
+    self.export_archive_nature_btn.place(x=160, y=390, width=80, height=30)    
+    self.export_archive_cat_btn = tk.Button(self.root, text="Cat. Art.", command=self.export_articles_categories)
+    self.export_archive_cat_btn.place(x=250, y=390, width=70, height=30)    
 
     self.generate_lbl = tk.Label(self.root, text="Generate XLSX files:")
     self.generate_lbl.place(x=10, y=460, width=150, height=30)
-    self.generate_article_btn = tk.Button(self.root, text="Articoli", command=self.generate_articles_xlsx)
+    self.generate_article_btn = tk.Button(self.root, text="Weekly", command=self.generate_xlsx_files)
     self.generate_article_btn.place(x=160, y=460, width=80, height=30)
+
+    self.send_lbl = tk.Label(self.root, text="Send current folder:")
+    self.send_lbl.place(x=10, y=500, width=150, height=30)
+    self.send_telegram_btn = tk.Button(self.root, text="Telegram", command=self.send_reports)
+    self.send_telegram_btn.place(x=160, y=500, width=80, height=30)
 
   def start_mainloop(self):
     self.root.mainloop()
@@ -94,12 +110,16 @@ class Gui:
     try:
       importlib.reload(utils.DownloadManager)
       importlib.reload(utils.RtfInventoryParser)
+      importlib.reload(utils.TelegramBoot)
       importlib.reload(pages.PrintInventoryPage)
+      importlib.reload(pages.PrintArticlesNaturePage)
       importlib.reload(pages.ExportArticlesArchivePage)
+      importlib.reload(pages.PrintArticlesCategoriesPage)
       importlib.reload(pages.ExportAliasArchivePage)
       importlib.reload(pages.ExportFornitoriArchivePage)
       importlib.reload(generators.ArticlesGenerator)
       importlib.reload(generators.CreateArticles)
+      importlib.reload(csv_db.DuckDbInitializer)
       importlib.reload(MexalPupet)
       self.cmd.__class__ = MexalPupet.MexalPuppet
     except Exception as e:
@@ -112,6 +132,10 @@ class Gui:
   def do_login_and_choose_role(self):
     self._reload_modules()
     self.cmd.do_login_and_choose_role()
+  
+  def do_logout(self):
+    self._reload_modules()
+    self.cmd.do_logout()
 
   def export_inventario(self):
     self._reload_modules()
@@ -130,7 +154,19 @@ class Gui:
   def export_archivi_fornitori(self):
     self._reload_modules()
     self.cmd.export_archivi_fornitori()
-
-  def generate_articles_xlsx(self):
+  
+  def export_articles_nature(self):
     self._reload_modules()
-    self.cmd.generate_articles_xlsx()
+    self.cmd.export_articles_nature()
+  
+  def export_articles_categories(self):
+    self._reload_modules()
+    self.cmd.export_articles_categories()
+
+  def generate_xlsx_files(self):
+    self._reload_modules()
+    self.cmd.generate_xlsx_files()
+  
+  def send_reports(self):
+    self._reload_modules()
+    self.cmd.send_reports()
