@@ -8,7 +8,7 @@ from utils.CanvasWrapper import CanvasWrapper
 class MenuBar:
 
   MENU_CANVAS_LOCATOR = (By.XPATH, "//canvas[@id='window_0']")
-  MENU_LINE_REGEXP = "^Azienda Contabilit.* Magazzino Fiscali Servizi Aiuto.* Preferiti.*Ai$"
+  MENU_LINE_REGEXP = "^Azienda Contabilit.* Magazzino.* Fiscali Servizi Aiuto.* Preferiti.*Ai$"
   
   SUBMENU_LEVELS = 6
   SUBMENU_CANVAS_LOCATORS = [
