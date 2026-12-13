@@ -196,7 +196,7 @@ class MexalPuppet:
     self.logger.info("Starting Firefox, ...")
     self.driver = webdriver.Firefox(options=options)
     pos = self.driver.get_window_position()
-    self.driver.set_window_position(pos["x"] + 50, pos["y"])
+    self.driver.set_window_position(pos["x"] + 100, pos["y"])
     self.logger.info(" ... Success!")
 
   
