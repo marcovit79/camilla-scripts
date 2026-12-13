@@ -1,6 +1,6 @@
 # `csv-db` — Object-Oriented Design
 
-This document describes the object-oriented design of the standalone **`csv-db`** Python service. Running in its own container with the shared `downloaded_files` volume mounted at `/app/downloaded`, `csv-db` recursively discovers semicolon-delimited Mexal `.csv` exports, registers lazy DuckDB `read_csv` views (`ext_*`), enriched per-file views (`v_*`), unified historical group views (`<group>_all`), latest-snapshot views (`<group>`), and custom SQL views from `csv-db/sql/`, and exposes the embedded **DuckDB UI** HTTP server.
+This document describes the object-oriented design of the standalone **`csv-db`** Python service. Running in its own container with the shared `downloaded_files` volume mounted at `/app/downloaded`, `csv-db` recursively discovers semicolon-delimited Mexal `.csv` exports, registers lazy DuckDB `read_csv` views (`z_ext_*`), enriched per-file views (`v_*`), unified historical group views (`<group>_all`), latest-snapshot views (`<group>`), and custom SQL views from `csv-db/sql/`, and exposes the embedded **DuckDB UI** HTTP server.
 
 ## Class Diagram
 
@@ -174,7 +174,7 @@ Recursively scans `csvFolder` (skipping `tmp/` and hidden directories), detects 
 
 ### 5. `Csv2ViewTransformer` & `Csv2ViewTransformerFactory`
 Validates `CsvInfo` metadata, sanitizes SQL identifiers (avoiding collisions with `file_name`, `row_number`, `reference_date`, `export_ts`), and generates:
-- `ext_<file_id>`: Lazy DuckDB `CREATE OR REPLACE VIEW` over `read_csv(...)` with all columns typed as `VARCHAR`, `delim=';'`, `header=true`, and the detected encoding.
+- `z_ext_<file_id>`: Lazy DuckDB `CREATE OR REPLACE VIEW` over `read_csv(...)` with all columns typed as `VARCHAR`, `delim=';'`, `header=true`, and the detected encoding.
 - `v_<file_id>`: Enriched per-file `SELECT` prepending `file_name`, `row_number`, and filename-derived metadata columns (`reference_date`, `export_ts`).
 
 ### 6. `SqlClient` (`SqlClient.py`)
@@ -185,7 +185,7 @@ Scans `SQL_SCRIPT_DIR` (default `csv-db/sql/`) for `.sql` files in alphabetical 
 
 ### 8. `DuckDbInitializer` (`DuckDbInitializer.py`)
 Orchestrates:
-1. Recursive CSV discovery and per-file `ext_*` / `v_*` view registration.
+1. Recursive CSV discovery and per-file `z_ext_*` / `v_*` view registration.
 2. Group-level `UNION ALL BY NAME` historical views (`<group>_all`) and latest-snapshot alias views (`<group>`).
 3. Alphabetical execution of custom SQL scripts (`sql/*.sql`) once at least one CSV group is registered.
 4. Italian-locale UTF-8 `;`-delimited CSV export via `exportViewToCsv()`.
@@ -194,8 +194,9 @@ Orchestrates:
 - Opens a long-lived DuckDB connection (`DATABASE_PATH`, default `:memory:`).
 - Performs an initial `DuckDbInitializer.updateTablesFromFiles()` pass on startup.
 - Starts DuckDB's built-in UI server (`SET ui_local_port = 4213; CALL start_ui_server();`) and launches `TcpLoopbackProxy` (`0.0.0.0:4214 -> localhost:4213`) so `front-end`'s Nginx (`http://duckdb.localhost:8080/`) can reach DuckDB's loopback-only HTTP server over the internal Docker network without publishing a separate host port.
+- Loads the `gropaul/dash` community extension (`LOAD dash; CALL start_dash('0.0.0.0', 4200, ...);`) on the same DuckDB connection so Dash queries the same live CSV/SQL views and is reachable through `front-end`'s Nginx at `http://dash.localhost:8080/`.
 - Polls `DOWNLOAD_DIR` and `SQL_SCRIPT_DIR` every `REFRESH_INTERVAL_SEC` seconds (default `30`), re-running `updateTablesFromFiles()` whenever files are added, modified, or removed.
-- Handles `SIGTERM`/`SIGINT` cleanly by stopping the TCP proxy, calling `CALL stop_ui_server();`, and closing the DuckDB connection.
+- Handles `SIGTERM`/`SIGINT` cleanly by stopping the TCP proxy, calling `CALL stop_dash();` and `CALL stop_ui_server();`, and closing the DuckDB connection.
 
 ---
 
@@ -207,7 +208,12 @@ Orchestrates:
 | `SQL_SCRIPT_DIR` | `--sql-script-folder` | `/app/sql` (`csv-db/sql`) | Directory containing custom `.sql` scripts executed after CSV view registration. |
 | `DATABASE_PATH` | `--database-path` | `:memory:` | DuckDB database path (`:memory:` or a `.duckdb` file path). |
 | `REFRESH_INTERVAL_SEC` | `--refresh-interval` | `30` | Polling interval (seconds) for detecting CSV/SQL changes (`0` disables polling). |
-| `RECREATE_TABLES` | `--recreate-tables` / `--no-recreate-tables` | `true` | Whether existing `ext_*` / `v_*` views are recreated on refresh. |
+| `RECREATE_TABLES` | `--recreate-tables` / `--no-recreate-tables` | `true` | Whether existing `z_ext_*` / `v_*` views are recreated on refresh. |
 | `DUCKDB_UI_ENABLED` | `--ui` / `--no-ui` | `true` | Enable or disable the embedded DuckDB UI HTTP server. |
 | `DUCKDB_UI_INTERNAL_PORT` | `--ui-port` | `4213` | Internal loopback port used by DuckDB's `ui` extension (`ui_local_port`). |
 | `DUCKDB_UI_PROXY_PORT` | `--ui-proxy-port` | `4214` | Container-wide TCP proxy port forwarding to `localhost:<ui-port>` (`0` disables). |
+| `DASH_ENABLED` | `--dash` / `--no-dash` | `true` | Enable or disable the `gropaul/dash` HTTP server. |
+| `DASH_HOST` | `--dash-host` | `0.0.0.0` | Bind host for the Dash HTTP server. |
+| `DASH_PORT` | `--dash-port` | `4200` | Listen port for the Dash HTTP server. |
+| `DASH_ENABLE_CORS` | `--dash-enable-cors` / `--no-dash-enable-cors` | `false` | Enable CORS headers on the Dash HTTP server. |
+| `DASH_API_KEY` | `--dash-api-key` | *(empty)* | Optional API key for the Dash HTTP server. |

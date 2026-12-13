@@ -10,13 +10,14 @@
 
 - **Automatic Recursive CSV Discovery**: Scans `DOWNLOAD_DIR` (including dated subdirectories such as `2026-12-12/`, while skipping `tmp/` and hidden folders) and automatically detects UTF-8 vs Windows-1252 (`cp1252`) file encoding.
 - **Lazy Zero-Copy DuckDB Views**:
-  - **Per-File External View (`ext_<file_id>`)**: Lazy `read_csv(...)` view over each `;`-delimited CSV with all columns typed as `VARCHAR` (preserving leading zeros and Italian number formatting) and safe handling of trailing delimiters.
+  - **Per-File External View (`z_ext_<file_id>`)**: Lazy `read_csv(...)` view over each `;`-delimited CSV with all columns typed as `VARCHAR` (preserving leading zeros and Italian number formatting) and safe handling of trailing delimiters.
   - **Enriched Per-File View (`v_<file_id>`)**: Adds `file_name`, `row_number`, and filename-derived metadata columns (`reference_date`, `export_ts`).
   - **Unified Historical Group View (`<group>_all`)**: Combines all per-file views in a group via `UNION ALL BY NAME` for cross-snapshot analysis.
   - **Latest-Snapshot Group View (`<group>`)**: Alias pointing to the most recent snapshot in each group.
 - **Custom SQL Views (`sql/`)**: Automatically loads and executes all `.sql` scripts in `SQL_SCRIPT_DIR` in alphabetical order (statements separated by `===` header lines), such as `foglio_articoli_no_formule` and `foglio_articoli` from [`sql/000__compute_foglio_articoli.sql`](./sql/000__compute_foglio_articoli.sql).
 - **Live Workspace Refresh**: Polls `DOWNLOAD_DIR` and `SQL_SCRIPT_DIR` every `REFRESH_INTERVAL_SEC` seconds (default `30s`) and automatically refreshes DuckDB views whenever CSV or SQL files are added, modified, or removed.
 - **Built-In DuckDB UI**: Starts DuckDB's embedded web UI (`CALL start_ui_server();`) and bridges it across the internal Docker network via a lightweight TCP proxy (`0.0.0.0:4214 -> localhost:4213`), making it accessible from the host through the `front-end` Nginx reverse proxy at `http://duckdb.localhost:8080/` without publishing any extra host port.
+- **Built-In Dash (`gropaul/dash`) Workbench**: Loads the `dash` DuckDB community extension (`CALL start_dash('0.0.0.0', 4200, ...);`), persists dashboards in the `dash_data` Docker volume (`/home/appuser/.duckdb/extension_data/dash`), and exposes the interactive visual SQL canvas and dashboard builder via `front-end` at `http://dash.localhost:8080/`.
 - **Italian-Locale CSV Export**: `DuckDbInitializer.exportViewToCsv()` streams any DuckDB view to UTF-8 `;`-delimited CSV with comma decimal separators, ISO dates (`YYYY-MM-DD`), and `Europe/Rome` timestamps.
 
 ---
@@ -39,7 +40,7 @@ csv-db/
     ├── CsvGroup.py                            # Mexal CSV filename classification & metadata parser
     ├── CsvInfo.py                             # Immutable metadata value object for a discovered CSV
     ├── Csv2ViewTransformerFactory.py          # Validates CsvInfo and creates Csv2ViewTransformer instances
-    ├── Csv2ViewTransformer.py                 # Identifier sanitizer and DuckDB DDL generator (ext_*, v_*)
+    ├── Csv2ViewTransformer.py                 # Identifier sanitizer and DuckDB DDL generator (z_ext_*, v_*)
     ├── SqlScriptRepository.py                 # Discovers and splits ===-delimited .sql script files
     ├── SqlStatement.py                        # Immutable parsed SQL statement value object
     └── errors.py                              # Domain exceptions (InvalidFileName, CsvInfoNotSupported)
@@ -93,10 +94,11 @@ docker compose --profile analytic up --build
 docker compose --profile analytic up --build csv-db
 ```
 
-### 2. Accessing the DuckDB UI
+### 2. Accessing DuckDB UI & Dash
 
-When `csv-db` is running inside Docker Compose, open the DuckDB UI through `front-end`:
-- **Via `front-end` Nginx proxy**: `http://duckdb.localhost:8080/`
+When `csv-db` is running inside Docker Compose, open either UI through `front-end`:
+- **DuckDB UI (via `front-end` Nginx proxy)**: `http://duckdb.localhost:8080/`
+- **Dash Data Canvas & Dashboards (via `front-end` Nginx proxy)**: `http://dash.localhost:8080/` *(automatically redirects `/` to `/?api=http` so Dash connects to the container's DuckDB HTTP server)*
 *(No port is published directly on `csv-db`; only `front-end` exposes port `8080` to the host.)*
 
 Example queries inside the DuckDB UI:
@@ -149,10 +151,15 @@ All options can be configured via environment variables (used by [`docker-compos
 | `SQL_SCRIPT_DIR` | `--sql-script-folder` | `/app/sql` (`csv-db/sql`) | Directory containing `===`-delimited `.sql` scripts executed in alphabetical order. |
 | `DATABASE_PATH` | `--database-path` | `:memory:` | DuckDB database file path (or `:memory:` for an in-memory catalog of lazy CSV views). |
 | `REFRESH_INTERVAL_SEC` | `--refresh-interval` | `30` | Seconds between workspace change checks (`0` disables periodic polling). |
-| `RECREATE_TABLES` | `--recreate-tables` / `--no-recreate-tables` | `true` | Recreate existing `ext_*` / `v_*` views on each refresh. |
+| `RECREATE_TABLES` | `--recreate-tables` / `--no-recreate-tables` | `true` | Recreate existing `z_ext_*` / `v_*` views on each refresh. |
 | `DUCKDB_UI_ENABLED` | `--ui` / `--no-ui` | `true` | Enable or disable the embedded DuckDB UI HTTP server. |
 | `DUCKDB_UI_INTERNAL_PORT` | `--ui-port` | `4213` | Internal loopback port used by DuckDB's `ui` extension (`ui_local_port`). |
 | `DUCKDB_UI_PROXY_PORT` | `--ui-proxy-port` | `4214` | Container-wide TCP proxy port forwarding to `localhost:<ui-port>` (`0` disables proxy). |
+| `DASH_ENABLED` | `--dash` / `--no-dash` | `true` | Enable or disable the `gropaul/dash` DuckDB community extension HTTP server. |
+| `DASH_HOST` | `--dash-host` | `0.0.0.0` | Bind host for the Dash HTTP server. |
+| `DASH_PORT` | `--dash-port` | `4200` | Listen port for the Dash HTTP server. |
+| `DASH_ENABLE_CORS` | `--dash-enable-cors` / `--no-dash-enable-cors` | `false` | Enable CORS headers on the Dash HTTP server. |
+| `DASH_API_KEY` | `--dash-api-key` | *(empty)* | Optional API key passed to `start_dash(..., api_key=...)`. |
 | *(CLI only)* | `--once` | `false` | Run one view initialization pass and exit immediately. |
 
 ---

@@ -11,7 +11,7 @@ from CsvInfo import CsvInfo
 class Csv2ViewTransformer:
   """
   Concrete class responsible for identifier sanitization and generating the
-  DuckDB SQL statements (lazy `ext_<file_id>` VIEW over `read_csv(...)` and
+  DuckDB SQL statements (lazy `z_ext_<file_id>` VIEW over `read_csv(...)` and
   enriched `v_<file_id>` VIEW) for a single CsvInfo object, delegating
   group-specific column projections to CsvGroup.
   """
@@ -84,9 +84,9 @@ class Csv2ViewTransformer:
 
   def getSanitizedSingleFileTableName(self) -> str:
     """
-    Returns the DuckDB lazy external view name for the file: `ext_<file_id>`.
+    Returns the DuckDB lazy external view name for the file: `z_ext_<file_id>`.
     """
-    return f"ext_{self._getSanitizedFileName()}"
+    return f"z_ext_{self._getSanitizedFileName()}"
 
   def getSanitizedSingleFileViewName(self) -> str:
     """
@@ -96,7 +96,7 @@ class Csv2ViewTransformer:
 
   def getSingleFileExternalTableSql(self) -> str:
     """
-    Generates a DuckDB lazy `CREATE OR REPLACE VIEW "ext_<file_id>"` backed by
+    Generates a DuckDB lazy `CREATE OR REPLACE VIEW "z_ext_<file_id>"` backed by
     `read_csv(...)` with all sanitized CSV columns typed as `VARCHAR`, semicolon
     delimiter, detected encoding (`utf-8` or `cp1252`), and safe handling for
     trailing empty semicolon columns.
@@ -140,7 +140,7 @@ FROM read_csv(
     """
     Generates the SELECT query for `v_<file_id>` that prepends `file_name`,
     `row_number`, any additional filename-derived metadata columns, and `*`
-    from `ext_<file_id>`.
+    from `z_ext_<file_id>`.
     """
     ext_view_name = self.getSanitizedSingleFileTableName()
     escaped_fname = self._csvInfo.fullName.replace("'", "''")

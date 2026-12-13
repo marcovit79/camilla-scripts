@@ -24,7 +24,7 @@ from errors import CsvInfoNotSupported, InvalidFileName
 class DuckDbInitializer:
   """
   Main orchestrator and CLI entry point that coordinates recursive CSV discovery,
-  lazy DuckDB `read_csv` view registration (`ext_*`, `v_*`, `<group>_all`,
+  lazy DuckDB `read_csv` view registration (`z_ext_*`, `v_*`, `<group>_all`,
   `<group>`), and custom SQL script execution in DuckDB.
   """
 
@@ -122,7 +122,8 @@ class DuckDbInitializer:
       """
       SELECT table_type
       FROM information_schema.tables
-      WHERE table_schema = current_schema()
+      WHERE table_catalog = current_database()
+        AND table_schema = current_schema()
         AND lower(table_name) = lower(?)
       LIMIT 1
       """,
@@ -162,7 +163,7 @@ class DuckDbInitializer:
   def _createSingleFileTableAndView(self, csvInfo: CsvInfo) -> None:
     """
     Obtains a Csv2ViewTransformer from `transformerFactory`, creates the lazy
-    external CSV view `ext_<file_id>` via `getSingleFileExternalTableSql()`
+    external CSV view `z_ext_<file_id>` via `getSingleFileExternalTableSql()`
     (skipping recreation if `recreateTables` is False and the view already
     exists), and creates/replaces the per-file view `v_<file_id>` via
     `getSingleFileViewSql()`.
@@ -292,7 +293,7 @@ class DuckDbInitializer:
     Executes the end-to-end initialization workflow:
     1. Initializes csvRepository, sqlScriptRepository, sqlClient, and transformerFactory.
     2. Recursively lists all CSV files in csvFolder (skipping `tmp/`) and builds CsvInfo objects.
-    3. Creates per-file lazy external CSV views (`ext_*`) and enriched views (`v_*`).
+    3. Creates per-file lazy external CSV views (`z_ext_*`) and enriched views (`v_*`).
     4. Groups processed CsvInfo objects by CsvGroup and creates both `_all` union views
        and latest-snapshot group views.
     5. Loads and executes all `.sql` script files in sqlScriptFolder in alphabetical order

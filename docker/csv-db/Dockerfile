@@ -23,6 +23,9 @@ RUN pip install --no-cache-dir --user -r requirements.txt
 # Pre-install DuckDB UI extension so container startup does not require downloading it
 RUN python3 -c "import duckdb; con = duckdb.connect(':memory:'); con.execute('INSTALL ui; LOAD ui;'); con.close()"
 
+# Pre-install Dash (gropaul/dash) community extension so container startup does not require downloading it
+RUN python3 -c "import duckdb; con = duckdb.connect(':memory:'); con.execute('INSTALL dash FROM community;'); con.execute('LOAD dash;'); con.close()"
+
 COPY csv-db/src/ ./src
 COPY csv-db/sql/ ./sql
 
@@ -34,7 +37,11 @@ ENV RECREATE_TABLES=true
 ENV DUCKDB_UI_ENABLED=true
 ENV DUCKDB_UI_INTERNAL_PORT=4213
 ENV DUCKDB_UI_PROXY_PORT=4214
+ENV DASH_ENABLED=true
+ENV DASH_HOST=0.0.0.0
+ENV DASH_PORT=4200
+ENV DASH_ENABLE_CORS=false
 
-EXPOSE 4214
+EXPOSE 4200 4214
 
 CMD ["python3", "-u", "/app/src/main.py"]

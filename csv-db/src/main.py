@@ -231,7 +231,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     "--recreate-tables",
     action=argparse.BooleanOptionalAction,
     default=_parse_bool_env("RECREATE_TABLES", True),
-    help="Recreate existing ext_*/v_* views on each refresh (default: RECREATE_TABLES or true).",
+    help="Recreate existing z_ext_*/v_* views on each refresh (default: RECREATE_TABLES or true).",
   )
   parser.add_argument(
     "--ui",
@@ -250,6 +250,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     type=int,
     default=_parse_int_env("DUCKDB_UI_PROXY_PORT", 4214),
     help="Container-wide TCP proxy port forwarding to DuckDB UI (0 disables proxy; default: 4214).",
+  )
+  parser.add_argument(
+    "--dash",
+    action=argparse.BooleanOptionalAction,
+    default=_parse_bool_env("DASH_ENABLED", True),
+    help="Start the gropaul/dash DuckDB community extension HTTP server (default: DASH_ENABLED or true).",
+  )
+  parser.add_argument(
+    "--dash-host",
+    default=os.environ.get("DASH_HOST", "0.0.0.0"),
+    help="Bind host for the Dash HTTP server (default: DASH_HOST or 0.0.0.0).",
+  )
+  parser.add_argument(
+    "--dash-port",
+    type=int,
+    default=_parse_int_env("DASH_PORT", 4200),
+    help="Listen port for the Dash HTTP server (default: DASH_PORT or 4200).",
+  )
+  parser.add_argument(
+    "--dash-enable-cors",
+    action=argparse.BooleanOptionalAction,
+    default=_parse_bool_env("DASH_ENABLE_CORS", False),
+    help="Enable CORS headers on the Dash HTTP server (default: DASH_ENABLE_CORS or false).",
+  )
+  parser.add_argument(
+    "--dash-api-key",
+    default=os.environ.get("DASH_API_KEY", ""),
+    help="Optional API key required by the Dash HTTP server (default: DASH_API_KEY or empty).",
   )
   parser.add_argument(
     "--once",
@@ -280,6 +308,7 @@ def main(argv: list[str] | None = None) -> None:
 
   proxy: TcpLoopbackProxy | None = None
   ui_started = False
+  dash_started = False
   stop_event = threading.Event()
 
   def _handle_signal(signum: int, _frame: object) -> None:
@@ -317,6 +346,23 @@ def main(argv: list[str] | None = None) -> None:
         )
         proxy.start()
 
+    if args.dash:
+      db_connection.execute("LOAD dash;")
+      escaped_host = args.dash_host.replace("'", "''")
+      cors_literal = "true" if args.dash_enable_cors else "false"
+      dash_call_args = [
+        f"'{escaped_host}'",
+        str(int(args.dash_port)),
+        f"enable_cors={cors_literal}",
+        "open_browser=false",
+      ]
+      if args.dash_api_key:
+        escaped_key = args.dash_api_key.replace("'", "''")
+        dash_call_args.append(f"api_key='{escaped_key}'")
+      db_connection.execute(f"CALL start_dash({', '.join(dash_call_args)});")
+      dash_started = True
+      print(f"Dash server started on {args.dash_host}:{args.dash_port}.")
+
     while not stop_event.is_set():
       timeout = args.refresh_interval if args.refresh_interval > 0 else None
       if stop_event.wait(timeout=timeout):
@@ -336,6 +382,11 @@ def main(argv: list[str] | None = None) -> None:
   finally:
     if proxy is not None:
       proxy.stop()
+    if dash_started:
+      try:
+        db_connection.execute("CALL stop_dash();")
+      except Exception:
+        pass
     if ui_started:
       try:
         db_connection.execute("CALL stop_ui_server();")

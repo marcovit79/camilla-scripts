@@ -98,6 +98,11 @@
         <div class="card-title">DuckDB UI — Local SQL Analytics</div>
         <div class="card-desc">Explore Mexal CSV views and run DuckDB SQL queries (duckdb.localhost)</div>
       </a>
+
+      <a class="card" id="dash-ui-link" href="http://dash.localhost:8080/?api=http" target="_blank" rel="noopener">
+        <div class="card-title">Dash — Interactive Data Canvas &amp; Dashboards</div>
+        <div class="card-desc">Visual SQL workbench, charts, and dashboards powered by DuckDB (dash.localhost)</div>
+      </a>
     </div>
 
     <div class="hint">
@@ -111,6 +116,8 @@
     const duckdbPort = window.location.port ? ":" + window.location.port : "";
     document.getElementById("duckdb-ui-link").href =
       window.location.protocol + "//duckdb.localhost" + duckdbPort + "/";
+    document.getElementById("dash-ui-link").href =
+      window.location.protocol + "//dash.localhost" + duckdbPort + "/?api=http";
   </script>
 </body>
 </html>

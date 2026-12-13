@@ -47,14 +47,21 @@ services:
       - DUCKDB_UI_ENABLED=true
       - DUCKDB_UI_INTERNAL_PORT=4213
       - DUCKDB_UI_PROXY_PORT=4214
+      - DASH_ENABLED=true
+      - DASH_HOST=0.0.0.0
+      - DASH_PORT=4200
+      - DASH_ENABLE_CORS=false
     expose:
+      - "4200"
       - "4214"
     volumes:
       - ./csv-db/src:/app/src:ro
       - ./csv-db/sql:/app/sql:ro
       - downloaded_files:/app/downloaded
+      - dash_data:/home/appuser/.duckdb/extension_data/dash
     restart: unless-stopped
 
 volumes:
   downloaded_files:
   mex_puppet_tmp:
+  dash_data:
