@@ -2,12 +2,21 @@ const wsBadge = document.getElementById("ws-badge");
 const healthBadge = document.getElementById("health-badge");
 const baseDirText = document.getElementById("base-dir-text");
 const activeSubdirText = document.getElementById("active-subdir-text");
+const retryAttemptsText = document.getElementById("retry-attempts-text");
 const subdirForm = document.getElementById("subdir-form");
 const subdirInput = document.getElementById("subdir-input");
 const resetDirBtn = document.getElementById("reset-dir-btn");
+const retryForm = document.getElementById("retry-form");
+const retryAttemptsInput = document.getElementById("retry-attempts-input");
 const feedbackBanner = document.getElementById("feedback-banner");
 const invDateInput = document.getElementById("inv-date-input");
 const exportInvBtn = document.getElementById("export-inv-btn");
+const batchInvForm = document.getElementById("batch-inv-form");
+const batchFromDate = document.getElementById("batch-from-date");
+const batchToDate = document.getElementById("batch-to-date");
+const batchStepDays = document.getElementById("batch-step-days");
+const batchEnqueueBtn = document.getElementById("batch-enqueue-btn");
+const batchPreview = document.getElementById("batch-preview");
 const runningJobEl = document.getElementById("running-job");
 const pendingCountEl = document.getElementById("pending-count");
 const pendingListEl = document.getElementById("pending-list");
@@ -32,10 +41,58 @@ let feedbackTimer = null;
 let logEntries = [];
 let currentRunningJob = null;
 
-// Initialize date picker to today & DuckDB UI link
-invDateInput.value = new Date().toISOString().slice(0, 10);
+// Initialize date pickers to today & DuckDB UI link
+const todayIso = new Date().toISOString().slice(0, 10);
+invDateInput.value = todayIso;
+batchFromDate.value = todayIso;
+batchToDate.value = todayIso;
 const currentPort = window.location.port ? `:${window.location.port}` : "";
 duckdbLink.href = `${window.location.protocol}//duckdb.localhost${currentPort}/`;
+
+function buildDateRange(fromStr, toStr, stepDays) {
+  const isoPattern = /^(\d{4})-(\d{2})-(\d{2})$/;
+  const mFrom = isoPattern.exec(fromStr);
+  const mTo = isoPattern.exec(toStr);
+  if (!mFrom || !mTo) {
+    return { error: "Select valid From and To dates." };
+  }
+  if (!Number.isInteger(stepDays) || stepDays < 1) {
+    return { error: "Step (days) must be a positive integer (>= 1)." };
+  }
+  const startMs = Date.UTC(Number(mFrom[1]), Number(mFrom[2]) - 1, Number(mFrom[3]));
+  const endMs = Date.UTC(Number(mTo[1]), Number(mTo[2]) - 1, Number(mTo[3]));
+  if (startMs > endMs) {
+    return { error: `From date (${fromStr}) must be on or before To date (${toStr}).` };
+  }
+  const dayMs = 24 * 60 * 60 * 1000;
+  const dates = [];
+  for (let ms = startMs; ms <= endMs; ms += stepDays * dayMs) {
+    dates.push(new Date(ms).toISOString().slice(0, 10));
+  }
+  return { dates };
+}
+
+function updateBatchPreview() {
+  const rawStep = batchStepDays.value.trim();
+  const step = Number.parseInt(rawStep, 10);
+  const validStep = Number.isInteger(step) && String(step) === rawStep ? step : NaN;
+  const res = buildDateRange(batchFromDate.value.trim(), batchToDate.value.trim(), validStep);
+  if (res.error) {
+    batchPreview.textContent = res.error;
+    batchPreview.className = "batch-preview batch-preview-err";
+    batchEnqueueBtn.disabled = true;
+    return res;
+  }
+  const list = res.dates;
+  const previewDates =
+    list.length <= 6
+      ? list.join(", ")
+      : `${list.slice(0, 3).join(", ")}, ..., ${list.slice(-2).join(", ")}`;
+  batchPreview.textContent = `Will enqueue ${list.length} export_inventario command(s): ${previewDates}`;
+  batchPreview.className = "batch-preview";
+  batchEnqueueBtn.disabled = false;
+  return res;
+}
 
 function showFeedback(message, isError = false) {
   feedbackBanner.textContent = message;
@@ -90,6 +147,12 @@ function updateState(state) {
       subdirInput.value = state.download_subdir;
     }
   }
+  if (typeof state.retry_attempts === "number") {
+    retryAttemptsText.textContent = String(state.retry_attempts);
+    if (document.activeElement !== retryAttemptsInput) {
+      retryAttemptsInput.value = String(state.retry_attempts);
+    }
+  }
 }
 
 function renderRunningJob() {
@@ -120,8 +183,12 @@ function renderRunningJob() {
   const meta = document.createElement("div");
   meta.className = "job-meta";
   const paramStr = formatParams(job.params);
+  const attemptStr =
+    job.max_attempts && job.max_attempts > 1
+      ? `attempt ${job.attempts || 1}/${job.max_attempts}`
+      : "";
   const elapsed = formatDuration(job.started_at, null);
-  meta.textContent = [paramStr, elapsed ? `elapsed ${elapsed}` : ""].filter(Boolean).join(" · ");
+  meta.textContent = [paramStr, attemptStr, elapsed ? `elapsed ${elapsed}` : ""].filter(Boolean).join(" · ");
 
   main.append(title, meta);
   runningJobEl.append(main);
@@ -153,6 +220,9 @@ function createJobListItem(job, cancellable) {
   const metaParts = [];
   const paramStr = formatParams(job.params);
   if (paramStr) metaParts.push(paramStr);
+  if (job.max_attempts && job.max_attempts > 1 && job.attempts) {
+    metaParts.push(`attempts ${job.attempts}/${job.max_attempts}`);
+  }
   if (job.started_at && job.finished_at) {
     metaParts.push(`duration ${formatDuration(job.started_at, job.finished_at)}`);
   } else if (job.created_at) {
@@ -288,19 +358,20 @@ function rerenderLogs() {
   }
 }
 
-function sendCommand(cmd, params = {}) {
+function sendCommand(cmd, params = {}, requestPrefix = "ui") {
   if (!ws || ws.readyState !== WebSocket.OPEN) {
     showFeedback("WebSocket is not connected yet.", true);
-    return;
+    return false;
   }
   requestCounter += 1;
   const payload = {
     type: "command",
-    request_id: `ui-${requestCounter}`,
+    request_id: `${requestPrefix}-${requestCounter}`,
     cmd,
     params,
   };
   ws.send(JSON.stringify(payload));
+  return true;
 }
 
 function handleServerMessage(msg) {
@@ -321,7 +392,7 @@ function handleServerMessage(msg) {
       appendLog(msg);
       break;
     case "ack":
-      if (msg.job) {
+      if (msg.job && (!msg.request_id || !String(msg.request_id).startsWith("batch-"))) {
         showFeedback(`Queued '${msg.job.cmd}' (${msg.job.job_id})`);
       }
       break;
@@ -331,6 +402,13 @@ function handleServerMessage(msg) {
     case "job_event":
       if (msg.event === "failed" && msg.job) {
         showFeedback(`Command '${msg.job.cmd}' failed: ${msg.job.error || "unknown error"}`, true);
+      } else if (msg.event === "completed" && msg.job && msg.job.cmd === "reopen_browser") {
+        const reopened = Boolean(msg.job.result && msg.job.result.reopened);
+        showFeedback(reopened ? "Firefox browser reopened." : "Firefox browser was already open.");
+        pollHealth();
+      } else if (msg.event === "completed" && msg.job && msg.job.cmd === "set_retry_attempts") {
+        const n = msg.job.result && msg.job.result.retry_attempts;
+        showFeedback(`Retry attempts set to ${n}`);
       }
       break;
     default:
@@ -434,6 +512,41 @@ exportInvBtn.addEventListener("click", () => {
   sendCommand("export_inventario", refDate ? { ref_date: refDate } : {});
 });
 
+[batchFromDate, batchToDate, batchStepDays].forEach((el) => {
+  el.addEventListener("input", updateBatchPreview);
+  el.addEventListener("change", updateBatchPreview);
+});
+
+batchInvForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const res = updateBatchPreview();
+  if (res.error || !res.dates || !res.dates.length) {
+    showFeedback(res.error || "Invalid date range.", true);
+    return;
+  }
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    showFeedback("WebSocket is not connected yet.", true);
+    return;
+  }
+  if (
+    res.dates.length > 366 &&
+    !window.confirm(`Enqueue ${res.dates.length} export_inventario commands?`)
+  ) {
+    return;
+  }
+  let sent = 0;
+  for (const refDate of res.dates) {
+    if (sendCommand("export_inventario", { ref_date: refDate }, "batch")) {
+      sent += 1;
+    }
+  }
+  showFeedback(
+    `Enqueued ${sent} export_inventario command(s): ${res.dates[0]} -> ${res.dates[res.dates.length - 1]}`
+  );
+});
+
+updateBatchPreview();
+
 subdirForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const subdir = subdirInput.value.trim();
@@ -443,6 +556,17 @@ subdirForm.addEventListener("submit", (e) => {
 
 resetDirBtn.addEventListener("click", () => {
   sendCommand("reset_download_dir", {});
+});
+
+retryForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const raw = retryAttemptsInput.value.trim();
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isInteger(parsed) || parsed < 1 || String(parsed) !== raw) {
+    showFeedback("Retry attempts must be a positive integer (>= 1).", true);
+    return;
+  }
+  sendCommand("set_retry_attempts", { retry_attempts: parsed });
 });
 
 refreshQueueBtn.addEventListener("click", refreshQueueViaRest);

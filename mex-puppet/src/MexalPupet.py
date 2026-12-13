@@ -72,6 +72,29 @@ class MexalPuppet:
       finally:
         self.driver = None
 
+  def _is_browser_session_responsive(self):
+    if not self.is_browser_alive():
+      return False
+    try:
+      handles = self.driver.window_handles
+      return bool(handles)
+    except Exception:
+      return False
+
+  def reopen_browser_if_needed(self):
+    try:
+      if self._is_browser_session_responsive():
+        self.logger.info("Firefox browser is already open and available.")
+        return False
+
+      self.logger.warn("Firefox browser is not available; reopening ...")
+      self.close()
+      self.start_firefox()
+      return True
+    except Exception as e:
+      self._handle_error(e)
+      return False
+
   @staticmethod
   def _validate_base_download_dir(base_download_dir):
     if not isinstance(base_download_dir, str) or not base_download_dir.strip():
@@ -172,6 +195,8 @@ class MexalPuppet:
     # Start the browser (Geckodriver is in /usr/local/bin so it will be found automatically)
     self.logger.info("Starting Firefox, ...")
     self.driver = webdriver.Firefox(options=options)
+    pos = self.driver.get_window_position()
+    self.driver.set_window_position(pos["x"] + 50, pos["y"])
     self.logger.info(" ... Success!")
 
   

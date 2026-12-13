@@ -194,13 +194,30 @@ code {
   color: var(--subtext);
 }
 
+.dir-forms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
 .dir-form {
   display: flex;
+  flex: 1 1 360px;
   flex-wrap: wrap;
   gap: 8px;
 }
 
+.retry-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .dir-form input[type="text"],
+.retry-form input[type="number"],
 input[type="date"] {
   background: var(--mantle);
   color: var(--text);
@@ -208,6 +225,37 @@ input[type="date"] {
   border-radius: 6px;
   padding: 7px 10px;
   font-size: 0.9rem;
+}
+
+.retry-form input[type="number"],
+.batch-form input[type="number"] {
+  width: 74px;
+}
+
+.batch-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.batch-form input[type="number"] {
+  background: var(--mantle);
+  color: var(--text);
+  border: 1px solid var(--overlay);
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 0.9rem;
+}
+
+.batch-preview {
+  margin-top: 10px;
+  font-size: 0.84rem;
+  color: var(--subtext);
+}
+
+.batch-preview-err {
+  color: var(--red);
 }
 
 .dir-form input[type="text"] {

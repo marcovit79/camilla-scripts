@@ -30,18 +30,36 @@
         <code id="base-dir-text">—</code>
         <span class="label">Active Subdir:</span>
         <code id="active-subdir-text">—</code>
+        <span class="label">Retry Attempts:</span>
+        <code id="retry-attempts-text">1</code>
       </div>
-      <form id="subdir-form" class="dir-form">
-        <input
-          id="subdir-input"
-          type="text"
-          placeholder="e.g. 2026-12-13 or batch/weekly"
-          autocomplete="off"
-          required
-        >
-        <button class="btn btn-primary btn-sm" type="submit">Set Folder</button>
-        <button id="reset-dir-btn" class="btn btn-secondary btn-sm" type="button">Reset Today</button>
-      </form>
+      <div class="dir-forms">
+        <form id="subdir-form" class="dir-form">
+          <input
+            id="subdir-input"
+            type="text"
+            placeholder="e.g. 2026-12-13 or batch/weekly"
+            autocomplete="off"
+            required
+          >
+          <button class="btn btn-primary btn-sm" type="submit">Set Folder</button>
+          <button id="reset-dir-btn" class="btn btn-secondary btn-sm" type="button">Reset Today</button>
+        </form>
+        <form id="retry-form" class="retry-form">
+          <label class="inline-field">
+            <span>Retry attempts</span>
+            <input
+              id="retry-attempts-input"
+              type="number"
+              min="1"
+              step="1"
+              value="1"
+              required
+            >
+          </label>
+          <button class="btn btn-primary btn-sm" type="submit">Set Retries</button>
+        </form>
+      </div>
       <div id="feedback-banner" class="feedback hidden"></div>
     </section>
 
@@ -63,6 +81,7 @@
         <div class="cmd-group">
           <h3>Session</h3>
           <div class="btn-row">
+            <button class="btn btn-secondary" type="button" data-cmd="reopen_browser">Reopen Browser</button>
             <button class="btn btn-primary" type="button" data-cmd="open_login">Open</button>
             <button class="btn btn-success" type="button" data-cmd="login">Login</button>
             <button class="btn btn-danger" type="button" data-cmd="logout">Logout</button>
@@ -125,6 +144,29 @@
         </details>
       </section>
     </div>
+
+    <section class="card batch-card">
+      <div class="card-header">
+        <h2>Batch Inventory Export</h2>
+        <span class="hint-text">Generate and enqueue <code>export_inventario</code> commands across a date range (inclusive)</span>
+      </div>
+      <form id="batch-inv-form" class="batch-form">
+        <label class="inline-field">
+          <span>From</span>
+          <input id="batch-from-date" type="date" required>
+        </label>
+        <label class="inline-field">
+          <span>To</span>
+          <input id="batch-to-date" type="date" required>
+        </label>
+        <label class="inline-field">
+          <span>Step (days)</span>
+          <input id="batch-step-days" type="number" min="1" step="1" value="1" required>
+        </label>
+        <button id="batch-enqueue-btn" class="btn btn-primary" type="submit">Enqueue Inventory Batch</button>
+      </form>
+      <div id="batch-preview" class="batch-preview"></div>
+    </section>
 
     <section class="card logs-card">
       <div class="card-header">

@@ -22,6 +22,7 @@ classDiagram
         -MexalPuppet _puppet
         -CommandRegistry _registry
         -WebSocketHub _ws_hub
+        +int retryAttempts
         +start() void
         +stop() void
         +enqueue(cmd: str, params: dict) QueuedJob
@@ -69,6 +70,9 @@ classDiagram
         +reset_download_dir(ref_date: datetime, create: bool) str
         +get_download_subdir() str
         +start_firefox() void
+        +is_browser_alive() bool
+        +reopen_browser_if_needed() bool
+        +close() void
         +go_to_login_page() void
         +do_login_and_choose_role() void
         +export_inventario(ref_date: datetime) void

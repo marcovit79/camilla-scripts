@@ -149,6 +149,7 @@ def create_app(
       base_download_dir=puppet.base_download_dir,
       download_dir=puppet.download_dir,
       download_subdir=puppet.get_download_subdir(),
+      retry_attempts=qm.retryAttempts,
     )
     return JSONResponse(
       status_code=200 if worker_alive else 503,

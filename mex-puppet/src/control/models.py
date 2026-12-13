@@ -22,6 +22,8 @@ class QueuedJob(BaseModel):
   cmd: str
   params: dict[str, Any] = Field(default_factory=dict)
   status: JobStatus = JobStatus.QUEUED
+  attempts: int = 0
+  max_attempts: int = 1
   created_at: datetime
   started_at: datetime | None = None
   finished_at: datetime | None = None
@@ -39,6 +41,7 @@ class PuppetState(BaseModel):
   base_download_dir: str
   download_dir: str
   download_subdir: str
+  retry_attempts: int = 1
 
 
 class LogEvent(BaseModel):
@@ -59,6 +62,7 @@ class HealthResponse(BaseModel):
   base_download_dir: str
   download_dir: str
   download_subdir: str
+  retry_attempts: int = 1
 
 
 class ClearQueueResponse(BaseModel):

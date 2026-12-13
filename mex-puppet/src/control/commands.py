@@ -71,16 +71,48 @@ class ResetDownloadDirParams(BaseModel):
     return dt.strftime("%Y-%m-%d") if dt is not None else None
 
 
+class SetRetryAttemptsParams(BaseModel):
+  model_config = ConfigDict(extra="forbid")
+  retry_attempts: int
+
+  @field_validator("retry_attempts", mode="before")
+  @classmethod
+  def validate_retry_attempts(cls, value: Any) -> int:
+    if isinstance(value, bool):
+      raise ValueError("retry_attempts must be a positive integer (>= 1).")
+    if isinstance(value, float):
+      raise ValueError("retry_attempts must be a positive integer (>= 1).")
+    if isinstance(value, str):
+      cleaned = value.strip()
+      if not cleaned or not cleaned.isdigit():
+        raise ValueError("retry_attempts must be a positive integer (>= 1).")
+      value = int(cleaned)
+    if not isinstance(value, int) or value < 1:
+      raise ValueError("retry_attempts must be a positive integer (>= 1).")
+    return value
+
+
 class Command(ABC):
   """Abstract base class for a queued MexalPuppet command."""
 
   name: str = ""
   params_model: type[BaseModel] = EmptyParams
   mutates_download_dir: bool = False
+  mutates_state: bool = False
+  retryable: bool = True
 
   @abstractmethod
   def execute(self, puppet: Any, params: BaseModel) -> dict[str, Any]:
     """Executes the command against `puppet` and returns a JSON-serializable result dict."""
+
+  def run(
+    self,
+    puppet: Any,
+    params: BaseModel,
+    queue_manager: Any = None,
+  ) -> dict[str, Any]:
+    """Entry point used by CommandQueueManager; commands needing queue_manager can override."""
+    return self.execute(puppet, params)
 
 
 def _download_dir_payload(puppet: Any) -> dict[str, Any]:
@@ -89,6 +121,18 @@ def _download_dir_payload(puppet: Any) -> dict[str, Any]:
     "download_dir": puppet.download_dir,
     "download_subdir": puppet.get_download_subdir(),
   }
+
+
+class ReopenBrowserCommand(Command):
+  name = "reopen_browser"
+
+  def execute(self, puppet: Any, params: BaseModel) -> dict[str, Any]:
+    reopened = bool(puppet.reopen_browser_if_needed())
+    return {
+      "action": self.name,
+      "reopened": reopened,
+      "browser_alive": bool(puppet.is_browser_alive()),
+    }
 
 
 class OpenLoginCommand(Command):
@@ -188,6 +232,7 @@ class SendReportsCommand(Command):
 
 class GetDownloadDirCommand(Command):
   name = "get_download_dir"
+  retryable = False
 
   def execute(self, puppet: Any, params: BaseModel) -> dict[str, Any]:
     return _download_dir_payload(puppet)
@@ -197,6 +242,8 @@ class SetDownloadDirCommand(Command):
   name = "set_download_dir"
   params_model = SetDownloadDirParams
   mutates_download_dir = True
+  mutates_state = True
+  retryable = False
 
   def execute(self, puppet: Any, params: BaseModel) -> dict[str, Any]:
     assert isinstance(params, SetDownloadDirParams)
@@ -208,6 +255,8 @@ class SetDownloadSubdirCommand(Command):
   name = "set_download_subdir"
   params_model = SetDownloadSubdirParams
   mutates_download_dir = True
+  mutates_state = True
+  retryable = False
 
   def execute(self, puppet: Any, params: BaseModel) -> dict[str, Any]:
     assert isinstance(params, SetDownloadSubdirParams)
@@ -219,12 +268,42 @@ class ResetDownloadDirCommand(Command):
   name = "reset_download_dir"
   params_model = ResetDownloadDirParams
   mutates_download_dir = True
+  mutates_state = True
+  retryable = False
 
   def execute(self, puppet: Any, params: BaseModel) -> dict[str, Any]:
     assert isinstance(params, ResetDownloadDirParams)
     ref_dt = _parse_optional_date(params.ref_date)
     puppet.reset_download_dir(ref_date=ref_dt, create=params.create)
     return _download_dir_payload(puppet)
+
+
+class SetRetryAttemptsCommand(Command):
+  name = "set_retry_attempts"
+  params_model = SetRetryAttemptsParams
+  mutates_state = True
+  retryable = False
+
+  def execute(self, puppet: Any, params: BaseModel) -> dict[str, Any]:
+    raise RuntimeError("SetRetryAttemptsCommand requires queue_manager via run().")
+
+  def run(
+    self,
+    puppet: Any,
+    params: BaseModel,
+    queue_manager: Any = None,
+  ) -> dict[str, Any]:
+    assert isinstance(params, SetRetryAttemptsParams)
+    if queue_manager is None:
+      raise RuntimeError("queue_manager is required to update retryAttempts.")
+    queue_manager.retryAttempts = params.retry_attempts
+    logger = getattr(puppet, "logger", None)
+    if logger is not None:
+      logger.info(f"Command retryAttempts set to {queue_manager.retryAttempts}.")
+    return {
+      "action": self.name,
+      "retry_attempts": queue_manager.retryAttempts,
+    }
 
 
 class CommandRegistry:
@@ -264,6 +343,7 @@ class CommandRegistry:
 def build_default_registry() -> CommandRegistry:
   registry = CommandRegistry()
   for command in (
+    ReopenBrowserCommand(),
     OpenLoginCommand(),
     LoginCommand(),
     LogoutCommand(),
@@ -279,6 +359,7 @@ def build_default_registry() -> CommandRegistry:
     SetDownloadDirCommand(),
     SetDownloadSubdirCommand(),
     ResetDownloadDirCommand(),
+    SetRetryAttemptsCommand(),
   ):
     registry.register(command)
   return registry

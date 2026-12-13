@@ -43,6 +43,8 @@ class CommandQueueManager:
     registry: CommandRegistry,
     ws_hub: WebSocketHub,
     history_size: int = 100,
+    retry_attempts: int = 1,
+    retry_delay_sec: float = 1.0,
   ) -> None:
     self._puppet = puppet
     self._registry = registry
@@ -54,6 +56,21 @@ class CommandQueueManager:
     self._history: deque[QueuedJob] = deque(maxlen=history_size)
     self._stop_requested = False
     self._worker: threading.Thread | None = None
+    self._retry_attempts = 1
+    self._retry_delay_sec = max(0.0, float(retry_delay_sec))
+    self.retryAttempts = retry_attempts
+
+  @property
+  def retryAttempts(self) -> int:
+    with self._lock:
+      return self._retry_attempts
+
+  @retryAttempts.setter
+  def retryAttempts(self, value: int) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+      raise ValueError("retryAttempts must be a positive integer (>= 1).")
+    with self._lock:
+      self._retry_attempts = value
 
   def start(self) -> None:
     with self._lock:
@@ -89,6 +106,7 @@ class CommandQueueManager:
       base_download_dir=self._puppet.base_download_dir,
       download_dir=self._puppet.download_dir,
       download_subdir=self._puppet.get_download_subdir(),
+      retry_attempts=self.retryAttempts,
     )
 
   def _snapshot_unlocked(self) -> QueueSnapshot:
@@ -221,8 +239,11 @@ class CommandQueueManager:
         if self._stop_requested:
           return
         item = self._pending.popleft()
+        max_attempts = self._retry_attempts if item.command.retryable else 1
         item.job.status = JobStatus.RUNNING
         item.job.started_at = datetime.now(timezone.utc)
+        item.job.max_attempts = max_attempts
+        item.job.attempts = 0
         self._current = item
         started_copy = item.job.model_copy(deep=True)
         start_snap = self._snapshot_unlocked()
@@ -232,10 +253,47 @@ class CommandQueueManager:
 
       error_msg: str | None = None
       result_data: dict[str, Any] | None = None
-      try:
-        result_data = item.command.execute(self._puppet, item.validated_params)
-      except Exception as exc:
-        error_msg = str(exc)
+      logger = getattr(self._puppet, "logger", None)
+
+      for attempt in range(1, max_attempts + 1):
+        with self._lock:
+          if self._stop_requested:
+            break
+          item.job.attempts = attempt
+          attempt_snap = self._snapshot_unlocked()
+        self._broadcast_queue_update(attempt_snap)
+
+        if max_attempts > 1 and logger is not None:
+          logger.info(
+            f"Executing command '{item.job.cmd}' (attempt {attempt}/{max_attempts}) ..."
+          )
+
+        try:
+          result_data = item.command.run(
+            self._puppet,
+            item.validated_params,
+            queue_manager=self,
+          )
+          error_msg = None
+          break
+        except Exception as exc:
+          error_msg = str(exc)
+          if attempt < max_attempts:
+            if logger is not None:
+              logger.warn(
+                f"Command '{item.job.cmd}' failed on attempt {attempt}/{max_attempts}: "
+                f"{error_msg}. Retrying ..."
+              )
+            if self._retry_delay_sec > 0:
+              with self._cond:
+                self._cond.wait(timeout=self._retry_delay_sec)
+                if self._stop_requested:
+                  break
+          else:
+            if max_attempts > 1 and logger is not None:
+              logger.error(
+                f"Command '{item.job.cmd}' failed after {max_attempts} attempt(s): {error_msg}"
+              )
 
       with self._lock:
         item.job.finished_at = datetime.now(timezone.utc)
@@ -254,5 +312,7 @@ class CommandQueueManager:
 
       self._broadcast_job_event(event_name, finished_copy)
       self._broadcast_queue_update(finish_snap)
-      if error_msg is None and item.command.mutates_download_dir:
+      if error_msg is None and (
+        item.command.mutates_download_dir or item.command.mutates_state
+      ):
         self._broadcast_state_update()
