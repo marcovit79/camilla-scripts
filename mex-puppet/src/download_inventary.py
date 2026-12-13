@@ -60,10 +60,16 @@ def build_date_range(ref_date_from, ref_date_to, step_days=1):
 
 
 def resolve_download_dir(dest_folder=None):
+  base_download_dir = os.environ.get("DOWNLOAD_DIR", "").strip()
   if dest_folder and dest_folder.strip():
-    download_dir = dest_folder.strip()
+    target = dest_folder.strip()
+    if not base_download_dir:
+      abs_target = os.path.abspath(target)
+      base_download_dir = os.path.dirname(abs_target)
+      download_dir = abs_target
+    else:
+      download_dir = target
   else:
-    base_download_dir = os.environ.get("DOWNLOAD_DIR", "").strip()
     if not base_download_dir:
       raise ValueError(
         "Environment variable DOWNLOAD_DIR must be set (or provide --dest-folder)."
@@ -71,8 +77,7 @@ def resolve_download_dir(dest_folder=None):
     startup_date = datetime.now().strftime("%Y-%m-%d")
     download_dir = os.path.join(base_download_dir, startup_date)
 
-  os.makedirs(download_dir, exist_ok=True)
-  return download_dir
+  return base_download_dir, download_dir
 
 
 def parse_args(argv=None):
@@ -161,18 +166,19 @@ def download_inventory_range(
     raise ValueError("max_retries must be >= 1.")
 
   dates = build_date_range(ref_date_from, ref_date_to, step_days=step_days)
-  download_dir = resolve_download_dir(dest_folder)
+  base_download_dir, requested_download_dir = resolve_download_dir(dest_folder)
 
   prompter = Prompter()
   logger = Logger(prompter)
+
+  puppet = MexalPuppet(logger, base_download_dir, requested_download_dir)
+  download_dir = puppet.download_dir
 
   logger.info(
     f"Preparing to download {len(dates)} inventory report(s) "
     f"from {ref_date_from.strftime('%Y-%m-%d')} to {ref_date_to.strftime('%Y-%m-%d')} "
     f"(step={step_days} day(s), max_retries={max_retries}) into '{download_dir}'."
   )
-
-  puppet = MexalPuppet(logger, download_dir, db_connection=None)
   try:
     puppet.go_to_login_page()
     prompter.prompt(

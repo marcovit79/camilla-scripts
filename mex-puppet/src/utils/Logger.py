@@ -4,17 +4,24 @@ class Logger:
   def __init__( self, prompter ):
     self.prompter = prompter
 
-  def debug( self, str ):
-    self.prompter.print( str )
+  def _log( self, level, message ):
+    emit = getattr( self.prompter, "emit", None )
+    if callable( emit ):
+      emit( level, str( message ) )
+    else:
+      self.prompter.print( message )
 
-  def info( self, str ):
-    self.prompter.print( str )
+  def debug( self, message ):
+    self._log( "debug", message )
 
-  def warn( self, str ):
-    self.prompter.print( str )
+  def info( self, message ):
+    self._log( "info", message )
 
-  def error( self, str ):
-    self.prompter.print( str )
+  def warn( self, message ):
+    self._log( "warn", message )
 
-  def fatal( self, str ):
-    self.prompter.print( str )
+  def error( self, message ):
+    self._log( "error", message )
+
+  def fatal( self, message ):
+    self._log( "fatal", message )

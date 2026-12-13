@@ -56,7 +56,7 @@ COPY mex-puppet/src/ ./src
 
 ENV DOWNLOAD_DIR=/app/downloaded
 
-EXPOSE 6081
+EXPOSE 6081 8000
 
 # 9. Run the automator script
 CMD ["supervisord", "-c", "/app/supervisord.conf"]

@@ -1,6 +1,6 @@
 # mex-puppet (`mex-puppet/`)
 
-**mex-puppet** is the Python browser automation, Optical Character Recognition (OCR), and desktop GUI application for automating data extraction from **Passepartout Mexal / Passgo** (`https://passgo.cloud`). It drives **Firefox ESR** via **Selenium WebDriver** inside a virtual X11 desktop.
+**mex-puppet** is the Python browser automation, Optical Character Recognition (OCR), and FastAPI WebSocket/REST control server for automating data extraction from **Passepartout Mexal / Passgo** (`https://passgo.cloud`). It drives **Firefox ESR** via **Selenium WebDriver** inside a virtual X11 desktop and is controlled from the `front-end` browser Control Panel (`/control.html`).
 
 > **Class Diagram & Architecture**: For a complete UML class diagram and layered relationship breakdown, see **[`design.md`](./design.md)**.
 
@@ -27,9 +27,14 @@ mex-puppet/
 ├── requirements.txt                          # Python dependencies
 ├── design.md                                 # UML Mermaid class diagram & architectural layers
 └── src/
-    ├── main.py                               # Entry point: initializes Logger, MexalPuppet, and Tkinter Gui
-    ├── Gui.py                                # Tkinter desktop control panel with hot-reloading
+    ├── main.py                               # Entry point: FastAPI + Uvicorn WS/REST server with eager Firefox startup
     ├── MexalPupet.py                         # Main automation controller (MexalPuppet class)
+    ├── control/                              # Command Pattern registry, FIFO queue manager, log bridge & WebSocket hub
+    │   ├── models.py                         # Pydantic schemas for jobs, queue snapshots, logs, and health
+    │   ├── commands.py                       # Concrete Command wrappers around MexalPuppet methods
+    │   ├── queue_manager.py                  # FIFO command queue with single worker thread & cancellation
+    │   ├── log_bridge.py                     # Thread-safe WebSocketPrompter + log ring buffer
+    │   └── ws_hub.py                         # WebSocket client manager & broadcaster
     ├── test_highlight.py                     # Offline HTML5 <canvas> test harness for OCR & SVG highlighting
     ├── pages/                                # Page Object Models (DOM & Canvas)
     │   ├── LoginPage.py                      # DOM Page Object for https://passgo.cloud authentication
@@ -54,24 +59,12 @@ mex-puppet/
 
 ## Core Components
 
-### 1. Application Entry Point & GUI (`main.py`, `Gui.py`, `MexalPupet.py`)
+### 1. Application Entry Point & Control Plane (`main.py`, `control/`, `MexalPupet.py`)
 
 - **`main.py`**:
-  Reads the required `DOWNLOAD_DIR` environment variable (raising a `ValueError` if unset or empty; defaults to `/app/downloaded` in `docker/mex-puppet/Dockerfile`), appends the startup date (`YYYY-MM-DD`) as a subdirectory, creates it with `os.makedirs(..., exist_ok=True)`, initializes `Prompter`, `Logger`, `MexalPuppet(logger, download_dir)`, and launches the Tkinter GUI event loop (`gui.start_mainloop()`).
-- **`Gui.py` (`Gui` & `TopDateEntry`)**:
-  Provides a `450x600` Tkinter control window on the X11 desktop containing:
-  - **Logs area**: Text widget (`log_dest`).
-  - **Session Controls**:
-    - `Open`: Calls `MexalPuppet.go_to_login_page()` to open `https://passgo.cloud` and fill in the domain and username.
-    - `Login`: Calls `MexalPuppet.do_login_and_choose_role()` after the user has manually typed their password into the browser.
-  - **Inventory Export**:
-    - `Esporta Inventario` button + `Data rif.` calendar picker (`TopDateEntry`, a `tkcalendar.DateEntry` subclass that opens its popup calendar above the input field formatted as `dd/mm/yyyy` in `it_IT` locale).
-  - **CSV Archive Exports (`Esporta archivi CSV:`)**:
-    - `Articoli`: Exports article master data and price lists.
-    - `Alias`: Exports article alias/barcode codes.
-    - `Fornitori`: Exports supplier records from the chart of accounts.
-  - **Live Hot-Reloading (`_reload_modules`)**:
-    Before executing any button callback, `Gui` runs `importlib.reload()` on `DownloadManager`, `RtfInventoryParser`, all Page Objects, and `MexalPupet`, reassigning `self.cmd.__class__ = MexalPupet.MexalPuppet`. This allows you to modify page workflows or OCR regexes on the host and re-trigger them immediately without restarting Firefox or re-authenticating.
+  Reads `DOWNLOAD_DIR` (defaults to `/app/downloaded` in `docker/mex-puppet/Dockerfile`), waits for the X11 display `:0` socket, eagerly launches `MexalPuppet(logger, base_download_dir, startup_date, raise_on_error=True)`, starts the single-worker `CommandQueueManager`, and serves FastAPI + Uvicorn on `0.0.0.0:8000` (internal Docker network only, proxied by `front-end` Nginx):
+  - **WebSocket (`/ws`)**: Sends an initial state/queue/log snapshot on connect, accepts JSON `command` frames (validated and queued in FIFO order), and broadcasts live `log`, `job_event`, `queue_updated`, and `state_updated` events.
+  - **REST API (`/api/*`)**: Strictly health and queue inspection/cancellation/clearing (`GET /api/health`, `GET /api/queue`, `GET /api/queue/{job_id}`, `DELETE /api/queue/{job_id}`, `DELETE /api/queue`, `GET /api/logs`).
 - **`MexalPupet.py` (`MexalPuppet`)**:
   Manages the Selenium `webdriver.Firefox` session (with a custom Windows Chrome User-Agent override and `browser.download.alwaysOpenPanel = False`) and coordinates all high-level workflows, writing timestamped outputs to `/app/downloaded`.
 
@@ -149,19 +142,19 @@ Handles browser file downloads inside `~/Downloads`:
 | `pytesseract` | `0.3.13` | Python wrapper for Tesseract OCR (`image_to_data`) |
 | `pandas` | `3.1.0` | OCR hierarchy aggregation and CSV serialization |
 | `striprtf` | `0.0.35` | Extracting plain text tables from Mexal `.rtf` inventory exports |
-| `tkcalendar` | `1.6.1` | Calendar date-picker widget (`DateEntry`) for the Tkinter GUI |
+| `fastapi` | `>=0.115,<1.0` | WebSocket command server and health/queue REST API |
+| `uvicorn[standard]` | `>=0.32,<1.0` | ASGI server (runs with `workers=1`) |
 
 ### System Packages (Installed in `docker/mex-puppet/Dockerfile`)
 - `firefox-esr` & latest `geckodriver`
 - `tesseract-ocr` & `tesseract-ocr-ita` (Italian language pack)
-- `python3-tk` / Tkinter runtime (bundled with base Python environment / X11 display)
 
 ---
 
 ## Running & Testing
 
-### Launching the Full GUI Application
-Inside the `mex-puppet` container (with `DISPLAY=:0`):
+### Launching the Control Server
+Started automatically via `supervisord` (`[program:mex-puppet-api]`). To launch manually inside the `mex-puppet` container:
 
 ```bash
 export DISPLAY=:0

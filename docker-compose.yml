@@ -17,10 +17,15 @@ services:
       context: .
       dockerfile: docker/mex-puppet/Dockerfile
     environment:
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
       - GDRIVE_LINK_TO_TEMPLATE__ARTICLES=${GDRIVE_LINK_TO_TEMPLATE__ARTICLES:-}
       - TELEGRAM_BOOT_NAME=${TELEGRAM_BOOT_NAME:-}
       - TELEGRAM_BOOT_KEY=${TELEGRAM_BOOT_KEY:-}
       - TELEGRAM_DESTINATION_ID=${TELEGRAM_DESTINATION_ID:-}
+    expose:
+      - "6081"
+      - "8000"
     volumes:
       - ./mex-puppet/src:/app/src
       - downloaded_files:/app/downloaded
@@ -42,8 +47,8 @@ services:
       - DUCKDB_UI_ENABLED=true
       - DUCKDB_UI_INTERNAL_PORT=4213
       - DUCKDB_UI_PROXY_PORT=4214
-    ports:
-      - "${BIND_HOST:-127.0.0.1}:4213:4214"
+    expose:
+      - "4214"
     volumes:
       - ./csv-db/src:/app/src:ro
       - ./csv-db/sql:/app/sql:ro

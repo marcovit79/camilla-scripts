@@ -193,7 +193,7 @@ Orchestrates:
 ### 9. Standalone Daemon & UI Server (`main.py`)
 - Opens a long-lived DuckDB connection (`DATABASE_PATH`, default `:memory:`).
 - Performs an initial `DuckDbInitializer.updateTablesFromFiles()` pass on startup.
-- Starts DuckDB's built-in UI server (`SET ui_local_port = 4213; CALL start_ui_server();`) and launches `TcpLoopbackProxy` (`0.0.0.0:4214 -> localhost:4213`) so `front-end`'s Nginx (`duckdb.localhost:8080`) and host port mappings (`127.0.0.1:4213`) can reach DuckDB's loopback-only HTTP server across containers.
+- Starts DuckDB's built-in UI server (`SET ui_local_port = 4213; CALL start_ui_server();`) and launches `TcpLoopbackProxy` (`0.0.0.0:4214 -> localhost:4213`) so `front-end`'s Nginx (`http://duckdb.localhost:8080/`) can reach DuckDB's loopback-only HTTP server over the internal Docker network without publishing a separate host port.
 - Polls `DOWNLOAD_DIR` and `SQL_SCRIPT_DIR` every `REFRESH_INTERVAL_SEC` seconds (default `30`), re-running `updateTablesFromFiles()` whenever files are added, modified, or removed.
 - Handles `SIGTERM`/`SIGINT` cleanly by stopping the TCP proxy, calling `CALL stop_ui_server();`, and closing the DuckDB connection.
 

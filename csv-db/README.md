@@ -16,7 +16,7 @@
   - **Latest-Snapshot Group View (`<group>`)**: Alias pointing to the most recent snapshot in each group.
 - **Custom SQL Views (`sql/`)**: Automatically loads and executes all `.sql` scripts in `SQL_SCRIPT_DIR` in alphabetical order (statements separated by `===` header lines), such as `foglio_articoli_no_formule` and `foglio_articoli` from [`sql/000__compute_foglio_articoli.sql`](./sql/000__compute_foglio_articoli.sql).
 - **Live Workspace Refresh**: Polls `DOWNLOAD_DIR` and `SQL_SCRIPT_DIR` every `REFRESH_INTERVAL_SEC` seconds (default `30s`) and automatically refreshes DuckDB views whenever CSV or SQL files are added, modified, or removed.
-- **Built-In DuckDB UI**: Starts DuckDB's embedded web UI (`CALL start_ui_server();`) and bridges it across container boundaries via a lightweight internal TCP proxy (`0.0.0.0:4214 -> localhost:4213`), making it accessible both directly on `http://localhost:4213/` and through the `front-end` Nginx reverse proxy at `http://duckdb.localhost:8080/`.
+- **Built-In DuckDB UI**: Starts DuckDB's embedded web UI (`CALL start_ui_server();`) and bridges it across the internal Docker network via a lightweight TCP proxy (`0.0.0.0:4214 -> localhost:4213`), making it accessible from the host through the `front-end` Nginx reverse proxy at `http://duckdb.localhost:8080/` without publishing any extra host port.
 - **Italian-Locale CSV Export**: `DuckDbInitializer.exportViewToCsv()` streams any DuckDB view to UTF-8 `;`-delimited CSV with comma decimal separators, ISO dates (`YYYY-MM-DD`), and `Europe/Rome` timestamps.
 
 ---
@@ -95,9 +95,9 @@ docker compose --profile analytic up --build csv-db
 
 ### 2. Accessing the DuckDB UI
 
-When `csv-db` is running, open the DuckDB UI in your browser via either endpoint:
-- **Direct port**: `http://localhost:4213/`
+When `csv-db` is running inside Docker Compose, open the DuckDB UI through `front-end`:
 - **Via `front-end` Nginx proxy**: `http://duckdb.localhost:8080/`
+*(No port is published directly on `csv-db`; only `front-end` exposes port `8080` to the host.)*
 
 Example queries inside the DuckDB UI:
 ```sql

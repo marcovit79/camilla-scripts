@@ -10,10 +10,8 @@ Exported data files (inventory reports and CSV archives) are automatically expos
 
 ## Key Features
 
-- **Visual Desktop Environment (noVNC + `front-end` Nginx Dashboard)**:
-  Runs a virtual X11 display (`Xvfb` at `1920x1080x24`), `Fluxbox` window manager, `x11vnc`, and `noVNC` inside the `mex-puppet` container, fronted by a dedicated `front-end` **Nginx** reverse proxy & WebDAV container so you can watch and interact with the browser and Tkinter GUI live from your host browser.
-- **Interactive Tkinter Control Panel with Live Hot-Reloading**:
-  Provides an on-screen GUI (`Gui.py`) with log output, a localized Italian date picker (`tkcalendar`), and one-click workflow buttons. Modules are dynamically reloaded via `importlib.reload()` before each action so code edits on the host take effect immediately without restarting Firefox.
+- **Visual Desktop Environment & Web Control Panel (`front-end` Nginx + WebSocket)**:
+  Runs a virtual X11 display (`Xvfb` at `1920x1080x24`), `Fluxbox` window manager, `x11vnc`, `noVNC`, and an auto-started **FastAPI + Uvicorn** WebSocket/REST control server inside `mex-puppet` (with Firefox launched eagerly on `DISPLAY=:0`). A dedicated `front-end` **Nginx** container serves the browser Control Panel (`/control.html`) — featuring one-click commands, FIFO queue management, `download_dir` controls, real-time log streaming, and an embedded noVNC viewer — and is the **only** container publishing a port (`127.0.0.1:8080`) to the host.
 - **Canvas Screenshot, OCR & Live SVG Highlighting Pipeline**:
   - Captures `<canvas>` screenshots directly via Selenium (`CanvasWrapper`).
   - Preprocesses images using OpenCV (grayscale conversion, `2x` bicubic upscaling, and Otsu binarization) for high OCR accuracy (`OcrWrapper`).
@@ -26,7 +24,7 @@ Exported data files (inventory reports and CSV archives) are automatically expos
   - **Suppliers (`Fornitori`)**: Exports supplier chart-of-accounts records from *Export rubrica piano dei conti CSV*.
   - **Article Natures & Categories (`Nature Art.`, `Cat. Art.`)**: Exports and converts RTF lookup tables (`articles_natures_*.csv`, `articles_categories_*.csv`).
 - **Zero-Config DuckDB Analytics & UI (`csv-db`, `analytic` profile)**:
-  Recursively scans exported `.csv` files in the shared `downloaded_files` volume and registers lazy DuckDB `read_csv` views (`ext_*`), enriched per-file views (`v_*` with `file_name`, `row_number`, and filename metadata), unified multi-file `UNION ALL BY NAME` historical views (`*_all`), latest-snapshot alias views (`inventory`, `articles_1_anag`, `articles_5_prices`, `alias_articles`, `suppliers`, `articles_natures`, `articles_categories`), and custom views from `csv-db/sql/*.sql` (such as `foglio_articoli`), exposed via the embedded **DuckDB UI** on port `4213` and `http://duckdb.localhost:8080/`.
+  Recursively scans exported `.csv` files in the shared `downloaded_files` volume and registers lazy DuckDB `read_csv` views (`ext_*`), enriched per-file views (`v_*` with `file_name`, `row_number`, and filename metadata), unified multi-file `UNION ALL BY NAME` historical views (`*_all`), latest-snapshot alias views (`inventory`, `articles_1_anag`, `articles_5_prices`, `alias_articles`, `suppliers`, `articles_natures`, `articles_categories`), and custom views from `csv-db/sql/*.sql` (such as `foglio_articoli`), exposed via `front-end` at `http://duckdb.localhost:8080/`.
 - **WebDAV File Sharing & Host Sync**:
   Exposes downloaded archives (`/webdav/`) and OCR debug artifacts (`/webdav/tmp/`) over HTTP/WebDAV, with automatic background synchronization to `./downloads` on the host via `build_and_run.sh`.
 
@@ -35,7 +33,7 @@ Exported data files (inventory reports and CSV archives) are automatically expos
 ## Documentation Index
 
 - **[Root README](./README.md)** *(this file)*: End-to-end project overview, architecture, quick start, and usage guide.
-- **[Automator Software README (`mex-puppet/README.md`)](./mex-puppet/README.md)**: Detailed architecture and module reference for the `mex-puppet` Python application, GUI, Page Objects, OCR pipeline, and RTF parser.
+- **[Automator Software README (`mex-puppet/README.md`)](./mex-puppet/README.md)**: Detailed architecture and module reference for the `mex-puppet` Python application, WebSocket command server, Page Objects, OCR pipeline, and RTF parser.
 - **[DuckDB CSV Analytics Service README (`csv-db/README.md`)](./csv-db/README.md)**: Standalone DuckDB CSV view initializer, supported export groups, configuration, and DuckDB UI guide (see also [`csv-db/design.md`](./csv-db/design.md)).
 - **[Docker & Exposed Services README (`docker/README.md`)](./docker/README.md)**: Detailed breakdown of the `front-end`, `mex-puppet`, and `csv-db` Docker images, `supervisord` processes, ports, Nginx routes, WebDAV shares, and DuckDB UI proxy.
 
@@ -56,11 +54,13 @@ camilla-scripts/
 │   ├── front-end/
 │   │   ├── Dockerfile                            # Debian slim + Nginx + libnginx-mod-http-dav-ext
 │   │   ├── start_nginx.sh                        # Configures dynamic DNS resolver and launches Nginx
-│   │   ├── nginx.conf                            # Reverse proxy for dashboard, noVNC, WebDAV, and DuckDB UI
-│   │   └── index.html                            # Web dashboard linking to noVNC, WebDAV, and DuckDB UI
+│   │   ├── nginx.conf                            # Reverse proxy for dashboard, control UI, /api, /ws, noVNC, WebDAV & DuckDB UI
+│   │   ├── index.html                            # Web dashboard linking to Control Panel, noVNC, WebDAV & DuckDB UI
+│   │   ├── control.html                          # Browser Control Panel (commands, queue, logs, embedded noVNC)
+│   │   └── assets/                               # Control Panel CSS and vanilla JS WebSocket/REST client
 │   ├── mex-puppet/
-│   │   ├── Dockerfile                            # Python 3.14, Firefox ESR, Geckodriver, VNC, Tesseract
-│   │   └── supervisord.conf                      # Process manager for Xvfb, Fluxbox, x11vnc, and noVNC
+│   │   ├── Dockerfile                            # Python 3.14, Firefox ESR, Geckodriver, VNC, Tesseract, FastAPI/Uvicorn
+│   │   └── supervisord.conf                      # Process manager for Xvfb, Fluxbox, x11vnc, noVNC, and main.py API server
 │   └── csv-db/
 │       └── Dockerfile                            # Python 3.14 + DuckDB 1.5.6 + pre-installed DuckDB UI extension
 ├── csv-db/
@@ -86,9 +86,9 @@ camilla-scripts/
     ├── requirements.txt                          # Python dependencies (Selenium, OpenCV, PyTesseract, Pandas, etc.)
     ├── design.md                                 # Design notes
     └── src/
-        ├── main.py                               # Application entry point (launches MexalPuppet & Tkinter GUI)
-        ├── Gui.py                                # Tkinter control panel with date picker & live module reload
+        ├── main.py                               # FastAPI + Uvicorn entrypoint (WebSocket commands, REST queue/health, eager Firefox)
         ├── MexalPupet.py                         # High-level automation controller (MexalPuppet class)
+        ├── control/                              # Command Pattern registry, FIFO queue manager, log bridge & WebSocket hub
         ├── test_highlight.py                     # Offline HTML5 <canvas> test harness for OCR & SVG highlighting
         ├── pages/                                # DOM and Canvas Page Object Models
         ├── generators/                           # Excel template downloader & Articoli.xlsx generator
@@ -102,37 +102,37 @@ camilla-scripts/
 ```mermaid
 flowchart LR
     subgraph Host["Host Machine"]
-        Browser["Web Browser<br/>http://localhost:8080<br/>http://duckdb.localhost:8080<br/>http://localhost:4213"]
+        Browser["Web Browser<br/>http://localhost:8080<br/>http://localhost:8080/control.html<br/>http://duckdb.localhost:8080"]
         Rclone["build_and_run.sh<br/>(rclone WebDAV sync)"]
         HostDownloads["./downloads/"]
     end
 
-    subgraph Docker["Docker / Podman Compose Network"]
-        subgraph FrontEnd["front-end Container"]
-            Nginx["Nginx (:6080)<br/>Dashboard, noVNC, WebDAV, DuckDB UI Proxy"]
+    subgraph Docker["Docker / Podman Compose Network (Internal Only)"]
+        subgraph FrontEnd["front-end Container (Only Host Port :8080)"]
+            Nginx["Nginx (:6080)<br/>Dashboard, Control UI, /api, /ws, noVNC, WebDAV, DuckDB UI"]
         end
 
-        subgraph Automator["mex-puppet Container"]
+        subgraph Automator["mex-puppet Container (Internal :6081, :8000)"]
             NoVNC["noVNC (:6081) + x11vnc + Xvfb (:0)<br/>Fluxbox Desktop"]
-            App["mex-puppet (main.py)<br/>Tkinter GUI + Selenium + OCR"]
+            App["mex-puppet (main.py :8000)<br/>FastAPI WS/REST + FIFO Queue + Selenium/OCR"]
         end
 
         SharedVol[("downloaded_files<br/>Shared Volume<br/>(/app/downloaded)")]
         TmpVol[("mex_puppet_tmp<br/>Shared Volume<br/>(/tmp/mex-puppet)")]
 
-        subgraph CsvDb["csv-db Container (profile: analytic)"]
+        subgraph CsvDb["csv-db Container (profile: analytic, Internal :4214)"]
             DuckDbDaemon["csv-db (main.py)<br/>Auto CSV/SQL View Refresh"]
             DuckDbUI["DuckDB UI (:4213 loopback)<br/>+ TCP Proxy (:4214)"]
         end
     end
 
     Browser -->|Port 8080| Nginx
-    Browser -->|Port 4213| DuckDbUI
+    Nginx -->|Proxy /api & /ws -> mex-puppet:8000| App
     Nginx -->|Proxy mex-puppet:6081| NoVNC
     Nginx -->|WebDAV /webdav/| SharedVol
     Nginx -->|WebDAV /webdav/tmp/| TmpVol
     Nginx -->|duckdb.localhost -> csv-db:4214| DuckDbUI
-    App -->|Runs on DISPLAY :0| NoVNC
+    App -->|Runs Firefox on DISPLAY :0| NoVNC
     App -->|Saves CSV / RTF| SharedVol
     App -->|Saves Debug PNG / CSV| TmpVol
     Rclone -->|Polls /webdav/ every 5s| Nginx
@@ -188,54 +188,48 @@ docker compose up --build
 docker compose --profile analytic up --build
 ```
 
-- **Live Code Reloading**: `./mex-puppet/src` is bind-mounted at `/app/src` inside `mex-puppet`. Any edits made on the host are immediately picked up when clicking buttons in the Tkinter GUI.
+- **Host Port Isolation**: Only `front-end` publishes a port to the host (`127.0.0.1:8080 -> 6080`). Both `mex-puppet` (`6081`, `8000`) and `csv-db` (`4214`) are reachable exclusively inside the Compose internal network.
 - **Shared Volumes**: Exported files written to `/app/downloaded` are persisted in `downloaded_files` (shared across `front-end`, `mex-puppet`, and `csv-db`), and debug screenshots/CSVs in `/tmp/mex-puppet` are shared between `mex-puppet` and `front-end` via `mex_puppet_tmp`.
 
 ---
 
 ### 3. Access the Web Services
 
-Once the containers are running, the following endpoints are available on your host:
+Once the containers are running, all host traffic enters through `front-end` on port `8080`:
 
 | Service | URL / Endpoint | Description |
 | :--- | :--- | :--- |
-| **mex-puppet Dashboard** | `http://localhost:8080/` | Landing page with links to noVNC, WebDAV directories, and DuckDB UI |
+| **mex-puppet Dashboard** | `http://localhost:8080/` | Landing page with links to the Control Panel, noVNC, WebDAV, and DuckDB UI |
+| **Web Control Panel** | `http://localhost:8080/control.html` | Browser UI to trigger commands via WebSocket, manage the FIFO queue, set `download_dir`, watch live logs, and toggle embedded noVNC |
+| **WebSocket Command Channel** | `ws://localhost:8080/ws` | Bidirectional JSON command submission + live log & queue event stream |
+| **Health & Queue REST API** | `http://localhost:8080/api/health`, `/api/queue` | `GET /api/health`, `GET /api/queue`, `GET /api/queue/{id}`, `DELETE /api/queue/{id}`, `DELETE /api/queue`, `GET /api/logs` |
 | **noVNC Remote Desktop** | `http://localhost:8080/vnc.html?autoconnect=true` | Interactive browser view of the Fluxbox X11 desktop (`1920x1080`) |
 | **WebDAV — Downloaded Files** | `http://localhost:8080/webdav/` | Browse/download exported `.csv` and `.rtf` files (`dav://localhost:8080/webdav/`) |
 | **WebDAV — Temp & OCR Debug** | `http://localhost:8080/webdav/tmp/` | Inspect captured `<canvas>` `.png` screenshots and `.csv` OCR hierarchies |
-| **DuckDB UI (via Nginx)** | `http://duckdb.localhost:8080/` | Interactive DuckDB SQL UI proxied through `front-end` *(requires `analytic` profile)* |
-| **DuckDB UI (direct)** | `http://localhost:4213/` | Direct host port mapping to the `csv-db` container *(requires `analytic` profile)* |
+| **DuckDB UI (via `front-end`)** | `http://duckdb.localhost:8080/` | Interactive DuckDB SQL UI proxied through `front-end` *(requires `analytic` profile)* |
 
 ---
 
-### 4. Launch and Use the Automator GUI
+### 4. Use the Web Control Panel
 
-Open the **noVNC Remote Desktop** at `http://localhost:8080/vnc.html?autoconnect=true` and start the Python application either from the Fluxbox desktop menu (*Right-click on desktop -> Terminal*) or from your host terminal:
+`mex-puppet` automatically launches **Firefox ESR** and the **FastAPI WebSocket/REST server** on startup via `supervisord`. Open **`http://localhost:8080/control.html`**:
 
-```bash
-docker compose exec -e DISPLAY=:0 mex-puppet python3 /app/src/main.py
-```
-
-When `main.py` starts:
-1. **Firefox ESR** launches on the virtual desktop along with the **mex-puppet Tkinter GUI** window.
-2. Click **Open** in the GUI:
+1. Click **Show Embedded noVNC** (or open `/vnc.html?autoconnect=true` in another tab) to see Firefox.
+2. Click **Open** in the Control Panel:
    - Firefox navigates to `https://passgo.cloud` and automatically populates the **Domain** and **Username** fields.
 3. **Enter Password Manually**:
-   - In the noVNC window, type your password into the Mexal login form (do **not** click the web page's login button yourself).
-4. Click **Login** in the GUI:
-   - The automator submits the login form, waits for the `<canvas>` workspace to load, uses OCR to detect the *"Livello di gestione temporaneo per questa sessione"* dialog, selects role `A`, and clicks *Continua*.
-5. **Run Exports**:
-   - **Esporta Inventario**: Select a reference date (`Data rif.`) using the calendar widget and click **Esporta Inventario**. Both the raw `.rtf` and converted `.csv` (`inventory_<YYYYMMDD>_<YYYY-MM-DD_HH-MM>.csv`) are saved to `/app/downloaded/<YYYY-MM-DD>/`.
-   - **Articoli**: Click **Articoli** to export `articles_1_anag_<ts>.csv` and `articles_5_prices_<ts>.csv`.
-   - **Alias**: Click **Alias** to export `alias_articles_<ts>.csv`.
-   - **Fornitori**: Click **Fornitori** to export supplier records (`suppliers_<ts>.csv`).
-   - **Nature Art. / Cat. Art.**: Export and convert article natures and categories lookup CSVs.
+   - In the noVNC desktop, type your password into the Mexal login form (do **not** click the web page's login button yourself).
+4. Click **Login** in the Control Panel:
+   - The automator submits the login form, waits for the `<canvas>` workspace to load, selects role `A`, and clicks *Continua*.
+5. **Queue Exports & Reports**:
+   - Optionally change the active subfolder under `base_download_dir` using the **Download Directory** bar (`Set Folder` / `Reset Today`).
+   - Trigger **Esporta Inventario** (with date picker), **Articoli**, **Alias**, **Fornitori**, **Nature Art.**, **Cat. Art.**, **Weekly XLSX**, or **Send Telegram**. Commands clicked while another command is running are automatically queued in FIFO order and can be inspected or cancelled in the **Command Queue** panel while live logs stream below.
 
 ---
 
 ### 5. Query Exported Data with DuckDB (`csv-db`)
 
-When the `analytic` profile is enabled, `csv-db` scans `/app/downloaded` on startup and every 30 seconds thereafter, automatically refreshing all DuckDB views whenever CSV or SQL files change. Open **`http://localhost:4213/`** or **`http://duckdb.localhost:8080/`** to run SQL queries interactively:
+When the `analytic` profile is enabled, `csv-db` scans `/app/downloaded` on startup and every 30 seconds thereafter, automatically refreshing all DuckDB views whenever CSV or SQL files change. Open **`http://duckdb.localhost:8080/`** to run SQL queries interactively:
 
 ```sql
 SHOW TABLES;

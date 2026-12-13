@@ -9,36 +9,44 @@ classDiagram
     direction TB
 
     %% ==========================================
-    %% GUI & Presentation Layer
+    %% Control Plane Layer (main.py & src/control/)
     %% ==========================================
-    class DateEntry {
-        <<tkcalendar>>
+    class CommandRegistry {
+        -dict~str, Command~ _commands
+        +register(cmd: Command) void
+        +validate(name: str, raw_params: dict) tuple
+        +list_commands() list~str~
     }
 
-    class TopDateEntry {
-        +drop_down() void
+    class CommandQueueManager {
+        -MexalPuppet _puppet
+        -CommandRegistry _registry
+        -WebSocketHub _ws_hub
+        +start() void
+        +stop() void
+        +enqueue(cmd: str, params: dict) QueuedJob
+        +cancel(job_id: str) QueuedJob
+        +clear_pending() list~str~
+        +snapshot() QueueSnapshot
+        +is_worker_alive() bool
     }
 
-    class Gui {
-        +MexalPuppet cmd
-        +Tk root
-        +Label logs
-        +Text log_dest
-        +TopDateEntry ref_date_entry
-        +__init__(cmd: MexalPuppet)
-        +start_mainloop() void
-        -_reload_modules() void
-        +go_to_login_page() void
-        +do_login_and_choose_role() void
-        +export_inventario() void
-        +export_archivi_articoli() void
-        +export_archivi_alias() void
-        +export_archivi_fornitori() void
+    class WebSocketHub {
+        +connect(ws) void
+        +disconnect(ws) void
+        +broadcast(payload: dict) void
+        +broadcast_threadsafe(payload: dict) void
     }
 
-    DateEntry <|-- TopDateEntry
-    Gui *-- TopDateEntry : uses
-    Gui --> MexalPuppet : controls & hot-reloads
+    class WebSocketPrompter {
+        +emit(level: str, message: str) void
+        +recent_logs(limit: int) list~LogEvent~
+    }
+
+    CommandQueueManager --> CommandRegistry : validates commands via
+    CommandQueueManager --> MexalPuppet : executes sequentially on
+    CommandQueueManager --> WebSocketHub : broadcasts queue & job events
+    WebSocketPrompter --> WebSocketHub : streams live logs via
 
     %% ==========================================
     %% Orchestration / Controller Layer
@@ -46,6 +54,8 @@ classDiagram
     class MexalPuppet {
         +Logger logger
         +WebDriver driver
+        +str base_download_dir
+        +str download_dir
         +str dest_folder
         +LoginPage login_page
         +ChooseRolePage choose_role_window
@@ -53,7 +63,11 @@ classDiagram
         +PrintInventoryPage print_inventory_page
         +ExportArticlesArchivePage export_articles_archive_page
         +ExportAliasArchivePage export_alias_archive_page
-        +__init__(logger: Logger, dest_folder: str)
+        +__init__(logger: Logger, base_download_dir: str, download_dir: str)
+        +set_download_dir(target_dir: str, create: bool) str
+        +set_download_subdir(subdir: str, create: bool) str
+        +reset_download_dir(ref_date: datetime, create: bool) str
+        +get_download_subdir() str
         +start_firefox() void
         +go_to_login_page() void
         +do_login_and_choose_role() void
@@ -294,8 +308,8 @@ classDiagram
 
 ## Architectural Layers Summary
 
-1. **Presentation & Control Layer (`Gui.py`, `main.py`)**:
-   - `Gui` renders the Tkinter desktop interface (`TopDateEntry` calendar widget + workflow buttons) and triggers `importlib.reload()` before delegating user actions to `MexalPuppet`.
+1. **Control Plane Layer (`main.py`, `src/control/`)**:
+   - `main.py` runs FastAPI + Uvicorn (`workers=1`), launches `MexalPuppet` eagerly on `DISPLAY=:0`, exposes `/ws` for WebSocket commands and live logs, and exposes `/api/health`, `/api/queue*`, and `/api/logs` for health and FIFO queue inspection/cancellation/clearing (proxied from `front-end`).
 2. **Workflow Orchestrator (`MexalPupet.py`)**:
    - `MexalPuppet` owns the Selenium `webdriver.Firefox` instance and coordinates high-level sequences across Page Objects (`LoginPage`, `ChooseRolePage`, `MenuBar`, and export pages) as well as post-processing (`RtfInventoryParser`).
 3. **Page Object Layer (`src/pages/`)**:
