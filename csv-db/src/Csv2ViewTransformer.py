@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import re
 
-from .CsvInfo import CsvInfo
+from CsvInfo import CsvInfo
 
 
 class Csv2ViewTransformer:

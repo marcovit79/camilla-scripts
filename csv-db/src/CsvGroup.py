@@ -7,7 +7,7 @@ from enum import Enum
 import os
 import re
 
-from .errors import InvalidFileName
+from errors import InvalidFileName
 
 
 class CsvGroup(Enum):

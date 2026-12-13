@@ -11,7 +11,7 @@ from errors import CsvInfoNotSupported
 class Csv2ViewTransformerFactory:
   """
   Factory class that validates CsvInfo objects and instantiates
-  Csv2ViewTransformer instances for SparkInitializer.
+  Csv2ViewTransformer instances for DuckDbInitializer.
   """
 
   def getViewTransformer(self, csvInfo: CsvInfo) -> Csv2ViewTransformer:

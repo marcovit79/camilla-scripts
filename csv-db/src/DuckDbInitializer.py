@@ -12,13 +12,13 @@ from zoneinfo import ZoneInfo
 
 import duckdb
 
-from .Csv2ViewTransformerFactory import Csv2ViewTransformerFactory
-from .CsvGroup import CsvGroup
-from .CsvInfo import CsvInfo
-from .CsvRepository import CsvRepository
-from .SqlClient import SqlClient
-from .SqlScriptRepository import SqlScriptRepository
-from .errors import CsvInfoNotSupported, InvalidFileName
+from Csv2ViewTransformerFactory import Csv2ViewTransformerFactory
+from CsvGroup import CsvGroup
+from CsvInfo import CsvInfo
+from CsvRepository import CsvRepository
+from SqlClient import SqlClient
+from SqlScriptRepository import SqlScriptRepository
+from errors import CsvInfoNotSupported, InvalidFileName
 
 
 class DuckDbInitializer:
@@ -43,7 +43,7 @@ class DuckDbInitializer:
     self._sqlScriptFolder = os.environ.get(
       "SQL_SCRIPT_DIR",
       os.path.join(
-        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
         "sql",
       ),
     )

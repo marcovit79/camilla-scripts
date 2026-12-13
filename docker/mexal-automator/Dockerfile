@@ -55,12 +55,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY docker/mexal-automator/supervisord.conf .
 COPY docker/mexal-automator/nginx.conf .
+COPY docker/mexal-automator/start_nginx.sh .
 COPY docker/mexal-automator/index.html .
 COPY mex-puppet/automator/src/ ./src
-COPY mex-puppet/automator/sql/ ./sql
 
 ENV DOWNLOAD_DIR=/app/downloaded
-ENV SQL_SCRIPT_DIR=/app/sql
 
 EXPOSE 6080
 

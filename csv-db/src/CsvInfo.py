@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Mapping
 
-from .CsvGroup import CsvGroup
+from CsvGroup import CsvGroup
 
 
 @dataclass(frozen=True)

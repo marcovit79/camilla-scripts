@@ -1,0 +1,162 @@
+# `csv-db` (DuckDB CSV View Service & UI)
+
+**`csv-db`** is a standalone Python service powered by **DuckDB** that recursively scans exported **Passepartout Mexal** `.csv` archives from the shared `downloaded_files` Docker volume, exposes them as queryable SQL views, executes custom `.sql` view scripts, and serves the interactive **DuckDB UI** in the browser.
+
+> **Object-Oriented Design**: For the UML class diagram and detailed class/method reference, see **[`design.md`](./design.md)**.
+
+---
+
+## Key Features
+
+- **Automatic Recursive CSV Discovery**: Scans `DOWNLOAD_DIR` (including dated subdirectories such as `2026-12-12/`, while skipping `tmp/` and hidden folders) and automatically detects UTF-8 vs Windows-1252 (`cp1252`) file encoding.
+- **Lazy Zero-Copy DuckDB Views**:
+  - **Per-File External View (`ext_<file_id>`)**: Lazy `read_csv(...)` view over each `;`-delimited CSV with all columns typed as `VARCHAR` (preserving leading zeros and Italian number formatting) and safe handling of trailing delimiters.
+  - **Enriched Per-File View (`v_<file_id>`)**: Adds `file_name`, `row_number`, and filename-derived metadata columns (`reference_date`, `export_ts`).
+  - **Unified Historical Group View (`<group>_all`)**: Combines all per-file views in a group via `UNION ALL BY NAME` for cross-snapshot analysis.
+  - **Latest-Snapshot Group View (`<group>`)**: Alias pointing to the most recent snapshot in each group.
+- **Custom SQL Views (`sql/`)**: Automatically loads and executes all `.sql` scripts in `SQL_SCRIPT_DIR` in alphabetical order (statements separated by `===` header lines), such as `foglio_articoli_no_formule` and `foglio_articoli` from [`sql/000__compute_foglio_articoli.sql`](./sql/000__compute_foglio_articoli.sql).
+- **Live Workspace Refresh**: Polls `DOWNLOAD_DIR` and `SQL_SCRIPT_DIR` every `REFRESH_INTERVAL_SEC` seconds (default `30s`) and automatically refreshes DuckDB views whenever CSV or SQL files are added, modified, or removed.
+- **Built-In DuckDB UI**: Starts DuckDB's embedded web UI (`CALL start_ui_server();`) and bridges it across container boundaries via a lightweight internal TCP proxy (`0.0.0.0:4214 -> localhost:4213`), making it accessible both directly on `http://localhost:4213/` and through the `mexal-automator` Nginx reverse proxy at `http://duckdb.localhost:8080/`.
+- **Italian-Locale CSV Export**: `DuckDbInitializer.exportViewToCsv()` streams any DuckDB view to UTF-8 `;`-delimited CSV with comma decimal separators, ISO dates (`YYYY-MM-DD`), and `Europe/Rome` timestamps.
+
+---
+
+## Directory Structure
+
+```text
+csv-db/
+├── README.md                                  # This documentation file
+├── design.md                                  # UML class diagram and OO design specification
+├── requirements.txt                           # Python dependencies (duckdb==1.5.6)
+├── sql/
+│   └── 000__compute_foglio_articoli.sql       # Custom DuckDB views (foglio_articoli_no_formule, foglio_articoli)
+└── src/
+    ├── __init__.py
+    ├── main.py                                # Long-running daemon, workspace watcher, DuckDB UI & TCP proxy
+    ├── DuckDbInitializer.py                   # Orchestrator for CSV view registration, SQL scripts & CSV export
+    ├── SqlClient.py                           # DuckDB connection lifecycle, query & batch iteration wrapper
+    ├── CsvRepository.py                       # Recursive CSV scanner, encoding detector & header reader
+    ├── CsvGroup.py                            # Mexal CSV filename classification & metadata parser
+    ├── CsvInfo.py                             # Immutable metadata value object for a discovered CSV
+    ├── Csv2ViewTransformerFactory.py          # Validates CsvInfo and creates Csv2ViewTransformer instances
+    ├── Csv2ViewTransformer.py                 # Identifier sanitizer and DuckDB DDL generator (ext_*, v_*)
+    ├── SqlScriptRepository.py                 # Discovers and splits ===-delimited .sql script files
+    ├── SqlStatement.py                        # Immutable parsed SQL statement value object
+    └── errors.py                              # Domain exceptions (InvalidFileName, CsvInfoNotSupported)
+```
+
+---
+
+## Supported CSV Export Groups
+
+| `CsvGroup` | Filename Pattern | Historical View | Latest View |
+| :--- | :--- | :--- | :--- |
+| `ARTICLE_ALIAS` | `alias_articles_<YYYY-MM-DD>_<HH-MM>.csv` | `alias_articles_all` | `alias_articles` |
+| `ARTICLE_1_ANAGRAPHIC` | `articles_1_anag_<YYYY-MM-DD>_<HH-MM>.csv` | `articles_1_anag_all` | `articles_1_anag` |
+| `ARTICLE_5_PRICES` | `articles_5_prices_<YYYY-MM-DD>_<HH-MM>.csv` | `articles_5_prices_all` | `articles_5_prices` |
+| `INVENTORY` | `inventory_<YYYYMMDD>_<YYYY-MM-DD>_<HH-MM>.csv` | `inventory_all` | `inventory` |
+| `SUPPLIERS` | `(?:fornitori\|suppliers)_<YYYY-MM-DD>_<HH-MM>.csv` | `suppliers_all` | `suppliers` |
+| `ARTICLES_NATURES` | `articles_natures_<YYYY-MM-DD>_<HH-MM>.csv` | `articles_natures_all` | `articles_natures` |
+| `ARTICLES_CATEGORIES` | `articles_categories_<YYYY-MM-DD>_<HH-MM>.csv` | `articles_categories_all` | `articles_categories` |
+
+Files not matching one of the above patterns are logged and skipped without interrupting initialization.
+
+---
+
+## Running `csv-db`
+
+### 1. Via Docker / Podman Compose (`analytic` Profile)
+
+`csv-db` is assigned to the **`analytic`** Compose profile in [`docker-compose.yml`](../docker-compose.yml), so it is optional and only starts when the `analytic` profile is enabled.
+
+#### Using `.env` + `build_and_run.sh`
+Uncomment or set `COMPOSE_PROFILES=analytic` in your root `.env` file (see [`env.template`](../env.template)):
+
+```dotenv
+COMPOSE_PROFILES=analytic
+```
+
+Then run from the repository root:
+
+```bash
+./build_and_run.sh
+```
+
+Leave `COMPOSE_PROFILES` empty or commented out to run only `mexal-automator`.
+
+#### Using Docker Compose Directly
+```bash
+# Start both mexal-automator and csv-db:
+docker compose --profile analytic up --build
+
+# Start only csv-db:
+docker compose --profile analytic up --build csv-db
+```
+
+### 2. Accessing the DuckDB UI
+
+When `csv-db` is running, open the DuckDB UI in your browser via either endpoint:
+- **Direct port**: `http://localhost:4213/`
+- **Via `mexal-automator` Nginx proxy**: `http://duckdb.localhost:8080/`
+
+Example queries inside the DuckDB UI:
+```sql
+SHOW TABLES;
+
+-- Latest computed articles sheet (from sql/000__compute_foglio_articoli.sql)
+SELECT * FROM foglio_articoli LIMIT 20;
+
+-- Latest inventory snapshot
+SELECT file_name, row_number, reference_date, export_ts, "Codice_articolo", "Descrizione_articolo", "Esistenza"
+FROM inventory
+LIMIT 20;
+
+-- Historical inventory across all snapshots
+SELECT reference_date, COUNT(*) AS rows
+FROM inventory_all
+GROUP BY reference_date
+ORDER BY reference_date DESC;
+```
+
+### 3. Running Locally (Without Containers)
+
+Requires **Python 3.9+** (container uses `3.14.8`) and the dependencies in `requirements.txt`:
+
+```bash
+pip install -r csv-db/requirements.txt
+
+# Start daemon with DuckDB UI pointing at local ./downloads:
+python3 csv-db/src/main.py \
+  --csv-folder ./downloads \
+  --sql-script-folder ./csv-db/sql
+
+# Run a single initialization pass and exit (no UI / no polling):
+python3 csv-db/src/main.py \
+  --csv-folder ./downloads \
+  --sql-script-folder ./csv-db/sql \
+  --once --no-ui
+```
+
+---
+
+## Configuration Reference
+
+All options can be configured via environment variables (used by [`docker-compose.yml`](../docker-compose.yml)) or CLI flags passed to `src/main.py`:
+
+| Environment Variable | CLI Flag | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `DOWNLOAD_DIR` | `--csv-folder` | `/app/downloaded` | Directory scanned recursively for `.csv` exports (mounted from `downloaded_files`). |
+| `SQL_SCRIPT_DIR` | `--sql-script-folder` | `/app/sql` (`csv-db/sql`) | Directory containing `===`-delimited `.sql` scripts executed in alphabetical order. |
+| `DATABASE_PATH` | `--database-path` | `:memory:` | DuckDB database file path (or `:memory:` for an in-memory catalog of lazy CSV views). |
+| `REFRESH_INTERVAL_SEC` | `--refresh-interval` | `30` | Seconds between workspace change checks (`0` disables periodic polling). |
+| `RECREATE_TABLES` | `--recreate-tables` / `--no-recreate-tables` | `true` | Recreate existing `ext_*` / `v_*` views on each refresh. |
+| `DUCKDB_UI_ENABLED` | `--ui` / `--no-ui` | `true` | Enable or disable the embedded DuckDB UI HTTP server. |
+| `DUCKDB_UI_INTERNAL_PORT` | `--ui-port` | `4213` | Internal loopback port used by DuckDB's `ui` extension (`ui_local_port`). |
+| `DUCKDB_UI_PROXY_PORT` | `--ui-proxy-port` | `4214` | Container-wide TCP proxy port forwarding to `localhost:<ui-port>` (`0` disables proxy). |
+| *(CLI only)* | `--once` | `false` | Run one view initialization pass and exit immediately. |
+
+---
+
+## Notes on CPU Architecture (`duckdb==1.5.6`)
+
+`requirements.txt` pins `duckdb==1.5.6` because DuckDB 2.x manylinux wheels require AVX2 (`x86-64-v3`) instructions and crash with `SIGILL` on older `x86-64-v2` CPUs.

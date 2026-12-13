@@ -17,7 +17,6 @@ import utils.RtfInventoryParser
 import utils.TelegramBoot
 import generators.ArticlesGenerator
 import generators.CreateArticles
-import csv_db.DuckDbInitializer
 
 class TopDateEntry(DateEntry):
   """DateEntry subclass that opens its calendar popup above the entry field."""
@@ -119,7 +118,6 @@ class Gui:
       importlib.reload(pages.ExportFornitoriArchivePage)
       importlib.reload(generators.ArticlesGenerator)
       importlib.reload(generators.CreateArticles)
-      importlib.reload(csv_db.DuckDbInitializer)
       importlib.reload(MexalPupet)
       self.cmd.__class__ = MexalPupet.MexalPuppet
     except Exception as e:

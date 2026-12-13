@@ -21,20 +21,19 @@ from utils.Prompter import Prompter
 from utils.CanvasWrapper import CanvasWrapper
 from utils.KeyboardInput import KeyboardInput
 from utils.RtfInventoryParser import RtfInventoryParser
+from utils.RtfArticlesNatureParser import RtfArticlesNatureParser
 from utils.RtfArticlesCategoriesParser import RtfArticlesCategoriesParser
 from utils.Logger import Logger
 from utils.TelegramBoot import TelegramBoot
 from generators.ArticlesGenerator import ArticlesGenerator
 from generators.CreateArticles import CreateArticles
-from csv_db.DuckDbInitializer import DuckDbInitializer
 
 class MexalPuppet:
 
-  def __init__(self, logger, dest_folder, db_connection):
+  def __init__(self, logger, dest_folder):
     self.logger = logger
     self.start_firefox()
     self.dest_folder = dest_folder
-    self.db_connection = db_connection
 
   
   def start_firefox(self):
@@ -239,14 +238,6 @@ class MexalPuppet:
 
       creator = CreateArticles( self.logger )
       creator.main( [self.dest_folder], modello_path=articoli_template_file )
-
-      db_initializer = DuckDbInitializer( 
-        csvFolder=self.dest_folder,
-        connection=self.db_connection,
-        recreateTables=True,
-      )
-      db_initializer.updateTablesFromFiles()
-      db_initializer.exportViewToCsv("foglio_articoli", f"{self.dest_folder}/foglio_articoli_{ts_str}.csv")
     except Exception as e:
       self.logger.error(f"An error occurred: {e}")
 

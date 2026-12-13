@@ -7,6 +7,4 @@ striprtf==0.0.35
 tkcalendar==1.6.1
 gdown==6.5.2
 openpyxl==3.1.5
-# Pin to 1.5.x: duckdb 2.x manylinux wheels require AVX2 (x86-64-v3) and crash with SIGILL on older x86-64-v2 CPUs
-duckdb==1.5.6
 

@@ -1,0 +1,2 @@
+# Pin to 1.5.x: duckdb 2.x manylinux wheels require AVX2 (x86-64-v3) and crash with SIGILL on older x86-64-v2 CPUs
+duckdb==1.5.6

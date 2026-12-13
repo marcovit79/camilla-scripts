@@ -5,8 +5,8 @@ from __future__ import annotations
 import codecs
 import os
 
-from .CsvGroup import CsvGroup
-from .CsvInfo import CsvInfo
+from CsvGroup import CsvGroup
+from CsvInfo import CsvInfo
 
 
 class CsvRepository:

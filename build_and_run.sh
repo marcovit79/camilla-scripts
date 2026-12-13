@@ -21,7 +21,7 @@ fi
 # that ignore Compose profiles behave consistently with Docker Compose.
 SERVICES=(mexal-automator)
 if [[ ",${COMPOSE_PROFILES:-}," == *",analytic,"* || ",${COMPOSE_PROFILES:-}," == *",*,"* ]]; then
-  SERVICES+=(spark-sql metabase)
+  SERVICES+=(csv-db)
   echo "Profile 'analytic' enabled (services: ${SERVICES[*]})"
 else
   echo "Profile 'analytic' disabled (services: ${SERVICES[*]})"

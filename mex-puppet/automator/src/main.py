@@ -1,6 +1,5 @@
 import os
 import time
-import duckdb
 from datetime import datetime
 
 from selenium import webdriver
@@ -31,10 +30,7 @@ def main():
   prompter = Prompter()
   logger = Logger(prompter)
 
-  db_connection = duckdb.connect(":memory:")
-  db_connection.execute("CALL start_ui_server();")
-  
-  cmd = MexalPuppet( logger, download_dir, db_connection )
+  cmd = MexalPuppet( logger, download_dir )
   gui = Gui( cmd )
   gui.start_mainloop()
 

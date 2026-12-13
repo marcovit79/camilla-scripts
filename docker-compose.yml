@@ -12,59 +12,31 @@ services:
       - "${BIND_HOST:-127.0.0.1}:8080:6080"
     volumes:
       - ./mex-puppet/automator/src:/app/src
-      - ./mex-puppet/automator/sql:/app/sql:ro
       - downloaded_files:/app/downloaded
     restart: unless-stopped
 
-  spark-sql:
+  csv-db:
     profiles:
       - analytic
     build:
       context: .
-      dockerfile: docker/spark-sql/Dockerfile
+      dockerfile: docker/csv-db/Dockerfile
     environment:
-      - SPARK_NO_DAEMONIZE=true
       - DOWNLOAD_DIR=/app/downloaded
-      - SQL_SCRIPT_DIR=/opt/spark/scripts/sql
-      - RECREATE_TABLES=false
-      - METABASE_URL=http://metabase:3000
-      - METABASE_ADMIN_EMAIL=${MB_ADMIN_EMAIL:-}
-      - METABASE_ADMIN_PASSWORD=${MB_ADMIN_PASSWORD:-}
+      - SQL_SCRIPT_DIR=/app/sql
+      - "DATABASE_PATH=:memory:"
+      - REFRESH_INTERVAL_SEC=30
+      - RECREATE_TABLES=true
+      - DUCKDB_UI_ENABLED=true
+      - DUCKDB_UI_INTERNAL_PORT=4213
+      - DUCKDB_UI_PROXY_PORT=4214
     ports:
-      - "${BIND_HOST:-127.0.0.1}:10000:10000"
-      - "${BIND_HOST:-127.0.0.1}:4040:4040"
+      - "${BIND_HOST:-127.0.0.1}:4213:4214"
     volumes:
+      - ./csv-db/src:/app/src:ro
+      - ./csv-db/sql:/app/sql:ro
       - downloaded_files:/app/downloaded
-      - ./mex-puppet/init-spark/src:/opt/spark/scripts/src:ro
-      - ./mex-puppet/init-spark/sql:/opt/spark/scripts/sql:ro
-    restart: unless-stopped
-
-  metabase:
-    profiles:
-      - analytic
-    build:
-      context: .
-      dockerfile: docker/metabase/Dockerfile
-    environment:
-      - MB_DB_FILE=/metabase-data/metabase.db
-      - MB_ADMIN_EMAIL=${MB_ADMIN_EMAIL:-}
-      - MB_ADMIN_PASSWORD=${MB_ADMIN_PASSWORD:-}
-      - MB_SITE_NAME=mex-puppet Analytics
-      - SPARK_DB_NAME=Spark SQL (Mexal)
-      - SPARK_HOST=spark-sql
-      - SPARK_PORT=10000
-      - SPARK_DB=default
-      - SPARK_USER=spark
-      - SPARK_PASSWORD=
-      - SPARK_JDBC_FLAGS=
-    ports:
-      - "${BIND_HOST:-127.0.0.1}:3000:3000"
-    volumes:
-      - metabase_data:/metabase-data
-    depends_on:
-      - spark-sql
     restart: unless-stopped
 
 volumes:
   downloaded_files:
-  metabase_data:

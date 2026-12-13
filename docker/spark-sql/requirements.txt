@@ -1,2 +1,0 @@
-pyhive[hive_pure_sasl]>=0.7.0
-thrift>=0.16.0
