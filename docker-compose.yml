@@ -1,18 +1,30 @@
 services:
-  mexal-automator:
+  front-end:
     build:
       context: .
-      dockerfile: docker/mexal-automator/Dockerfile
+      dockerfile: docker/front-end/Dockerfile
+    ports:
+      - "${BIND_HOST:-127.0.0.1}:8080:6080"
+    volumes:
+      - downloaded_files:/app/downloaded
+      - mex_puppet_tmp:/tmp/mex-puppet
+    depends_on:
+      - mex-puppet
+    restart: unless-stopped
+
+  mex-puppet:
+    build:
+      context: .
+      dockerfile: docker/mex-puppet/Dockerfile
     environment:
       - GDRIVE_LINK_TO_TEMPLATE__ARTICLES=${GDRIVE_LINK_TO_TEMPLATE__ARTICLES:-}
       - TELEGRAM_BOOT_NAME=${TELEGRAM_BOOT_NAME:-}
       - TELEGRAM_BOOT_KEY=${TELEGRAM_BOOT_KEY:-}
       - TELEGRAM_DESTINATION_ID=${TELEGRAM_DESTINATION_ID:-}
-    ports:
-      - "${BIND_HOST:-127.0.0.1}:8080:6080"
     volumes:
-      - ./mex-puppet/automator/src:/app/src
+      - ./mex-puppet/src:/app/src
       - downloaded_files:/app/downloaded
+      - mex_puppet_tmp:/tmp/mex-puppet
     restart: unless-stopped
 
   csv-db:
@@ -40,3 +52,4 @@ services:
 
 volumes:
   downloaded_files:
+  mex_puppet_tmp:

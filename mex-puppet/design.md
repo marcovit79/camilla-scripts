@@ -1,6 +1,6 @@
-# mex-automator Class Design
+# mex-puppet Class Design
 
-This document provides the UML class diagram and architectural relationships for the **mex-automator** (`automator/src/`) package.
+This document provides the UML class diagram and architectural relationships for the **mex-puppet** (`mex-puppet/src/`) package.
 
 ## Class Diagram
 

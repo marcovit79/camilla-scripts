@@ -12,7 +12,7 @@ from errors import InvalidFileName
 
 class CsvGroup(Enum):
   """
-  Enumeration representing the logical categories of CSV archives exported by mex-automator.
+  Enumeration representing the logical categories of CSV archives exported by mex-puppet.
   """
 
   ARTICLE_ALIAS = (

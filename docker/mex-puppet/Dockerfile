@@ -19,8 +19,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xterm \
     tesseract-ocr \
     tesseract-ocr-ita \
-    nginx \
-    libnginx-mod-http-dav-ext \
     && rm -rf /var/lib/apt/lists/*
 
 # 2. Automatically download and install the latest Geckodriver
@@ -49,19 +47,16 @@ RUN mkdir -p /home/appuser/.fluxbox && \
 USER appuser
 
 # 4. Copy and install Python requirements
-COPY mex-puppet/automator/requirements.txt .
+COPY mex-puppet/requirements.txt .
 RUN pip install --upgrade pip==26.2.2
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY docker/mexal-automator/supervisord.conf .
-COPY docker/mexal-automator/nginx.conf .
-COPY docker/mexal-automator/start_nginx.sh .
-COPY docker/mexal-automator/index.html .
-COPY mex-puppet/automator/src/ ./src
+COPY docker/mex-puppet/supervisord.conf .
+COPY mex-puppet/src/ ./src
 
 ENV DOWNLOAD_DIR=/app/downloaded
 
-EXPOSE 6080
+EXPOSE 6081
 
 # 9. Run the automator script
 CMD ["supervisord", "-c", "/app/supervisord.conf"]

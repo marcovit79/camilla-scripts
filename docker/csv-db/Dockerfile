@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Create non-root user matching mexal-automator (UID/GID 1000) for shared volume permissions
+# Create non-root user matching mex-puppet (UID/GID 1000) for shared volume permissions
 RUN groupadd -g 1000 appgroup && \
     useradd -u 1000 -g appgroup -m -s /bin/bash appuser && \
     mkdir -p /app/downloaded /app/src /app/sql && \

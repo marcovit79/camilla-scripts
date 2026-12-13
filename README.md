@@ -10,8 +10,8 @@ Exported data files (inventory reports and CSV archives) are automatically expos
 
 ## Key Features
 
-- **Visual Desktop Environment (noVNC + Nginx Dashboard)**:
-  Runs a virtual X11 display (`Xvfb` at `1920x1080x24`), `Fluxbox` window manager, `x11vnc`, `noVNC`, and an `Nginx` reverse proxy inside the `mexal-automator` container so you can watch and interact with the browser and Tkinter GUI live from your host browser.
+- **Visual Desktop Environment (noVNC + `front-end` Nginx Dashboard)**:
+  Runs a virtual X11 display (`Xvfb` at `1920x1080x24`), `Fluxbox` window manager, `x11vnc`, and `noVNC` inside the `mex-puppet` container, fronted by a dedicated `front-end` **Nginx** reverse proxy & WebDAV container so you can watch and interact with the browser and Tkinter GUI live from your host browser.
 - **Interactive Tkinter Control Panel with Live Hot-Reloading**:
   Provides an on-screen GUI (`Gui.py`) with log output, a localized Italian date picker (`tkcalendar`), and one-click workflow buttons. Modules are dynamically reloaded via `importlib.reload()` before each action so code edits on the host take effect immediately without restarting Firefox.
 - **Canvas Screenshot, OCR & Live SVG Highlighting Pipeline**:
@@ -35,9 +35,9 @@ Exported data files (inventory reports and CSV archives) are automatically expos
 ## Documentation Index
 
 - **[Root README](./README.md)** *(this file)*: End-to-end project overview, architecture, quick start, and usage guide.
-- **[Automator Software README (`mex-puppet/automator/README.md`)](./mex-puppet/automator/README.md)**: Detailed architecture and module reference for the `mex-automator` Python application, GUI, Page Objects, OCR pipeline, and RTF parser.
+- **[Automator Software README (`mex-puppet/README.md`)](./mex-puppet/README.md)**: Detailed architecture and module reference for the `mex-puppet` Python application, GUI, Page Objects, OCR pipeline, and RTF parser.
 - **[DuckDB CSV Analytics Service README (`csv-db/README.md`)](./csv-db/README.md)**: Standalone DuckDB CSV view initializer, supported export groups, configuration, and DuckDB UI guide (see also [`csv-db/design.md`](./csv-db/design.md)).
-- **[Docker & Exposed Services README (`docker/README.md`)](./docker/README.md)**: Detailed breakdown of the `mexal-automator` and `csv-db` Docker images, `supervisord` processes, ports, Nginx routes, WebDAV shares, and DuckDB UI proxy.
+- **[Docker & Exposed Services README (`docker/README.md`)](./docker/README.md)**: Detailed breakdown of the `front-end`, `mex-puppet`, and `csv-db` Docker images, `supervisord` processes, ports, Nginx routes, WebDAV shares, and DuckDB UI proxy.
 
 ---
 
@@ -46,19 +46,21 @@ Exported data files (inventory reports and CSV archives) are automatically expos
 ```text
 camilla-scripts/
 ├── README.md                                     # Main project documentation
-├── docker-compose.yml                            # Multi-container definition (mexal-automator + optional csv-db)
+├── docker-compose.yml                            # Multi-container definition (front-end + mex-puppet + optional csv-db)
 ├── build_and_run.sh                              # Build, launch, and background rclone WebDAV sync script
 ├── env.template                                  # Environment variables template (copy to .env)
 ├── downloads/                                    # Host folder synced from container WebDAV (/webdav/)
 │   └── tmp/                                      # Synced temporary canvas PNG screenshots and OCR CSVs
 ├── docker/
 │   ├── README.md                                 # Documentation of Docker images and exposed services
-│   ├── mexal-automator/
-│   │   ├── Dockerfile                            # Python 3.14, Firefox ESR, Geckodriver, VNC, Tesseract, Nginx
-│   │   ├── supervisord.conf                      # Process manager for Xvfb, Fluxbox, x11vnc, noVNC, and Nginx
+│   ├── front-end/
+│   │   ├── Dockerfile                            # Debian slim + Nginx + libnginx-mod-http-dav-ext
 │   │   ├── start_nginx.sh                        # Configures dynamic DNS resolver and launches Nginx
 │   │   ├── nginx.conf                            # Reverse proxy for dashboard, noVNC, WebDAV, and DuckDB UI
 │   │   └── index.html                            # Web dashboard linking to noVNC, WebDAV, and DuckDB UI
+│   ├── mex-puppet/
+│   │   ├── Dockerfile                            # Python 3.14, Firefox ESR, Geckodriver, VNC, Tesseract
+│   │   └── supervisord.conf                      # Process manager for Xvfb, Fluxbox, x11vnc, and noVNC
 │   └── csv-db/
 │       └── Dockerfile                            # Python 3.14 + DuckDB 1.5.6 + pre-installed DuckDB UI extension
 ├── csv-db/
@@ -80,18 +82,17 @@ camilla-scripts/
 │       ├── SqlStatement.py                       # Immutable SQL statement value object
 │       └── errors.py                             # Domain exceptions
 └── mex-puppet/
-    └── automator/
-        ├── README.md                             # Detailed documentation of the mex-automator software
-        ├── requirements.txt                      # Python dependencies (Selenium, OpenCV, PyTesseract, Pandas, etc.)
-        ├── design.md                             # Design notes
-        └── src/
-            ├── main.py                           # Application entry point (launches MexalPuppet & Tkinter GUI)
-            ├── Gui.py                            # Tkinter control panel with date picker & live module reload
-            ├── MexalPupet.py                     # High-level automation controller (MexalPuppet class)
-            ├── test_highlight.py                 # Offline HTML5 <canvas> test harness for OCR & SVG highlighting
-            ├── pages/                            # DOM and Canvas Page Object Models
-            ├── generators/                       # Excel template downloader & Articoli.xlsx generator
-            └── utils/                            # Canvas, OCR, RTF parsers, DownloadManager, Telegram & logging
+    ├── README.md                                 # Detailed documentation of the mex-puppet software
+    ├── requirements.txt                          # Python dependencies (Selenium, OpenCV, PyTesseract, Pandas, etc.)
+    ├── design.md                                 # Design notes
+    └── src/
+        ├── main.py                               # Application entry point (launches MexalPuppet & Tkinter GUI)
+        ├── Gui.py                                # Tkinter control panel with date picker & live module reload
+        ├── MexalPupet.py                         # High-level automation controller (MexalPuppet class)
+        ├── test_highlight.py                     # Offline HTML5 <canvas> test harness for OCR & SVG highlighting
+        ├── pages/                                # DOM and Canvas Page Object Models
+        ├── generators/                           # Excel template downloader & Articoli.xlsx generator
+        └── utils/                                # Canvas, OCR, RTF parsers, DownloadManager, Telegram & logging
 ```
 
 ---
@@ -107,14 +108,17 @@ flowchart LR
     end
 
     subgraph Docker["Docker / Podman Compose Network"]
-        subgraph Automator["mexal-automator Container"]
+        subgraph FrontEnd["front-end Container"]
             Nginx["Nginx (:6080)<br/>Dashboard, noVNC, WebDAV, DuckDB UI Proxy"]
-            NoVNC["noVNC + x11vnc + Xvfb (:0)<br/>Fluxbox Desktop"]
-            App["mex-automator (main.py)<br/>Tkinter GUI + Selenium + OCR"]
-            TmpDir["/tmp/mex-puppet<br/>(Screenshots & OCR CSVs)"]
+        end
+
+        subgraph Automator["mex-puppet Container"]
+            NoVNC["noVNC (:6081) + x11vnc + Xvfb (:0)<br/>Fluxbox Desktop"]
+            App["mex-puppet (main.py)<br/>Tkinter GUI + Selenium + OCR"]
         end
 
         SharedVol[("downloaded_files<br/>Shared Volume<br/>(/app/downloaded)")]
+        TmpVol[("mex_puppet_tmp<br/>Shared Volume<br/>(/tmp/mex-puppet)")]
 
         subgraph CsvDb["csv-db Container (profile: analytic)"]
             DuckDbDaemon["csv-db (main.py)<br/>Auto CSV/SQL View Refresh"]
@@ -124,13 +128,13 @@ flowchart LR
 
     Browser -->|Port 8080| Nginx
     Browser -->|Port 4213| DuckDbUI
-    Nginx -->|Proxy :6081| NoVNC
+    Nginx -->|Proxy mex-puppet:6081| NoVNC
     Nginx -->|WebDAV /webdav/| SharedVol
-    Nginx -->|WebDAV /webdav/tmp/| TmpDir
+    Nginx -->|WebDAV /webdav/tmp/| TmpVol
     Nginx -->|duckdb.localhost -> csv-db:4214| DuckDbUI
     App -->|Runs on DISPLAY :0| NoVNC
     App -->|Saves CSV / RTF| SharedVol
-    App -->|Saves Debug PNG / CSV| TmpDir
+    App -->|Saves Debug PNG / CSV| TmpVol
     Rclone -->|Polls /webdav/ every 5s| Nginx
     Rclone --> HostDownloads
     SharedVol -->|Mounted R/W| CsvDb
@@ -155,13 +159,13 @@ Before starting the stack, copy [`env.template`](./env.template) to `.env` in th
 
 ```dotenv
 # Enable the optional DuckDB analytics container (csv-db).
-# Leave empty (COMPOSE_PROFILES=) or comment out to run only mexal-automator.
+# Leave empty (COMPOSE_PROFILES=) or comment out to run only front-end and mex-puppet.
 COMPOSE_PROFILES=analytic
 ```
 
-- **Compose Profiles (`COMPOSE_PROFILES`)**: `mexal-automator` is a base service and always starts. `csv-db` belongs to the `analytic` profile:
-  - Set `COMPOSE_PROFILES=analytic` to run both `mexal-automator` and `csv-db`.
-  - Set `COMPOSE_PROFILES=` (or comment it out) to run only `mexal-automator`.
+- **Compose Profiles (`COMPOSE_PROFILES`)**: `front-end` and `mex-puppet` are base services and always start. `csv-db` belongs to the `analytic` profile:
+  - Set `COMPOSE_PROFILES=analytic` to run `front-end`, `mex-puppet`, and `csv-db`.
+  - Set `COMPOSE_PROFILES=` (or comment it out) to run only `front-end` and `mex-puppet`.
   - With Docker Compose, you can also override `.env` per command via `docker compose --profile analytic up --build`.
 - **Security**: `.env` is listed in `.gitignore` so your credentials and secrets are never committed to version control.
 
@@ -177,15 +181,15 @@ chmod +x build_and_run.sh
 
 #### Option B: Using Docker Compose Directly
 ```bash
-# Base stack (mexal-automator only):
+# Base stack (front-end + mex-puppet):
 docker compose up --build
 
-# Full stack (mexal-automator + csv-db DuckDB analytics):
+# Full stack (front-end + mex-puppet + csv-db DuckDB analytics):
 docker compose --profile analytic up --build
 ```
 
-- **Live Code Reloading**: `./mex-puppet/automator/src` is bind-mounted at `/app/src` inside `mexal-automator`. Any edits made on the host are immediately picked up when clicking buttons in the Tkinter GUI.
-- **Shared Volume**: Exported files written to `/app/downloaded` are persisted in the `downloaded_files` volume shared between `mexal-automator` and `csv-db`.
+- **Live Code Reloading**: `./mex-puppet/src` is bind-mounted at `/app/src` inside `mex-puppet`. Any edits made on the host are immediately picked up when clicking buttons in the Tkinter GUI.
+- **Shared Volumes**: Exported files written to `/app/downloaded` are persisted in `downloaded_files` (shared across `front-end`, `mex-puppet`, and `csv-db`), and debug screenshots/CSVs in `/tmp/mex-puppet` are shared between `mex-puppet` and `front-end` via `mex_puppet_tmp`.
 
 ---
 
@@ -199,7 +203,7 @@ Once the containers are running, the following endpoints are available on your h
 | **noVNC Remote Desktop** | `http://localhost:8080/vnc.html?autoconnect=true` | Interactive browser view of the Fluxbox X11 desktop (`1920x1080`) |
 | **WebDAV — Downloaded Files** | `http://localhost:8080/webdav/` | Browse/download exported `.csv` and `.rtf` files (`dav://localhost:8080/webdav/`) |
 | **WebDAV — Temp & OCR Debug** | `http://localhost:8080/webdav/tmp/` | Inspect captured `<canvas>` `.png` screenshots and `.csv` OCR hierarchies |
-| **DuckDB UI (via Nginx)** | `http://duckdb.localhost:8080/` | Interactive DuckDB SQL UI proxied through `mexal-automator` *(requires `analytic` profile)* |
+| **DuckDB UI (via Nginx)** | `http://duckdb.localhost:8080/` | Interactive DuckDB SQL UI proxied through `front-end` *(requires `analytic` profile)* |
 | **DuckDB UI (direct)** | `http://localhost:4213/` | Direct host port mapping to the `csv-db` container *(requires `analytic` profile)* |
 
 ---
@@ -209,7 +213,7 @@ Once the containers are running, the following endpoints are available on your h
 Open the **noVNC Remote Desktop** at `http://localhost:8080/vnc.html?autoconnect=true` and start the Python application either from the Fluxbox desktop menu (*Right-click on desktop -> Terminal*) or from your host terminal:
 
 ```bash
-docker compose exec -e DISPLAY=:0 mexal-automator python3 /app/src/main.py
+docker compose exec -e DISPLAY=:0 mex-puppet python3 /app/src/main.py
 ```
 
 When `main.py` starts:

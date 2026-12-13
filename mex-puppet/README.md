@@ -1,6 +1,6 @@
-# mex-automator (`automator/`)
+# mex-puppet (`mex-puppet/`)
 
-**mex-automator** is the Python browser automation, Optical Character Recognition (OCR), and desktop GUI application at the core of **mex-puppet**. It drives **Firefox ESR** via **Selenium WebDriver** inside a virtual X11 desktop to automate data extraction from **Passepartout Mexal / Passgo** (`https://passgo.cloud`).
+**mex-puppet** is the Python browser automation, Optical Character Recognition (OCR), and desktop GUI application for automating data extraction from **Passepartout Mexal / Passgo** (`https://passgo.cloud`). It drives **Firefox ESR** via **Selenium WebDriver** inside a virtual X11 desktop.
 
 > **Class Diagram & Architecture**: For a complete UML class diagram and layered relationship breakdown, see **[`design.md`](./design.md)**.
 
@@ -10,7 +10,7 @@
 
 After the initial HTML login form on `https://passgo.cloud`, the Passepartout Mexal web client renders its entire ERP interface—including menus, modal dialogs, text inputs, dropdowns, and buttons—inside HTML5 `<canvas>` elements (`#viewgroup_view_s:1-el:screen_container`, `#window_0`, `#window_1`, etc.).
 
-Standard DOM locators (XPath/CSS) cannot inspect elements drawn inside a `<canvas>`. **mex-automator** bridges this gap through a multi-stage pipeline:
+Standard DOM locators (XPath/CSS) cannot inspect elements drawn inside a `<canvas>`. **mex-puppet** bridges this gap through a multi-stage pipeline:
 1. **Canvas Capture**: Captures a PNG screenshot of the target `<canvas>` element via Selenium (`CanvasWrapper`).
 2. **Image Preprocessing**: Converts the screenshot to grayscale, upscales it by `2x` using bicubic interpolation, and applies Otsu binarization (`OcrWrapper`).
 3. **Hierarchical OCR**: Runs **Tesseract OCR** (`-l ita --psm 3`) to extract words along with their bounding boxes, then reconstructs full lines, paragraphs, and blocks using `pandas`.
@@ -22,7 +22,7 @@ Standard DOM locators (XPath/CSS) cannot inspect elements drawn inside a `<canva
 ## Directory Structure
 
 ```text
-automator/
+mex-puppet/
 ├── README.md                                 # This documentation file
 ├── requirements.txt                          # Python dependencies
 ├── design.md                                 # UML Mermaid class diagram & architectural layers
@@ -57,7 +57,7 @@ automator/
 ### 1. Application Entry Point & GUI (`main.py`, `Gui.py`, `MexalPupet.py`)
 
 - **`main.py`**:
-  Reads the required `DOWNLOAD_DIR` environment variable (raising a `ValueError` if unset or empty; defaults to `/app/downloaded` in `docker/mexal-automator/Dockerfile`), appends the startup date (`YYYY-MM-DD`) as a subdirectory, creates it with `os.makedirs(..., exist_ok=True)`, initializes `Prompter`, `Logger`, `MexalPuppet(logger, download_dir)`, and launches the Tkinter GUI event loop (`gui.start_mainloop()`).
+  Reads the required `DOWNLOAD_DIR` environment variable (raising a `ValueError` if unset or empty; defaults to `/app/downloaded` in `docker/mex-puppet/Dockerfile`), appends the startup date (`YYYY-MM-DD`) as a subdirectory, creates it with `os.makedirs(..., exist_ok=True)`, initializes `Prompter`, `Logger`, `MexalPuppet(logger, download_dir)`, and launches the Tkinter GUI event loop (`gui.start_mainloop()`).
 - **`Gui.py` (`Gui` & `TopDateEntry`)**:
   Provides a `450x600` Tkinter control window on the X11 desktop containing:
   - **Logs area**: Text widget (`log_dest`).
@@ -140,7 +140,7 @@ Handles browser file downloads inside `~/Downloads`:
 
 ## Dependencies
 
-### Python Packages (`automator/requirements.txt`)
+### Python Packages (`mex-puppet/requirements.txt`)
 | Package | Version | Purpose |
 | :--- | :--- | :--- |
 | `selenium` | `4.51.0` | Firefox WebDriver automation & W3C ActionChains |
@@ -151,7 +151,7 @@ Handles browser file downloads inside `~/Downloads`:
 | `striprtf` | `0.0.35` | Extracting plain text tables from Mexal `.rtf` inventory exports |
 | `tkcalendar` | `1.6.1` | Calendar date-picker widget (`DateEntry`) for the Tkinter GUI |
 
-### System Packages (Installed in `docker/mexal-automator/Dockerfile`)
+### System Packages (Installed in `docker/mex-puppet/Dockerfile`)
 - `firefox-esr` & latest `geckodriver`
 - `tesseract-ocr` & `tesseract-ocr-ita` (Italian language pack)
 - `python3-tk` / Tkinter runtime (bundled with base Python environment / X11 display)
@@ -161,7 +161,7 @@ Handles browser file downloads inside `~/Downloads`:
 ## Running & Testing
 
 ### Launching the Full GUI Application
-Inside the `mexal-automator` container (with `DISPLAY=:0`):
+Inside the `mex-puppet` container (with `DISPLAY=:0`):
 
 ```bash
 export DISPLAY=:0

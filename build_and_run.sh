@@ -19,7 +19,7 @@ fi
 
 # Resolve services from COMPOSE_PROFILES so older podman-compose versions (< 1.1)
 # that ignore Compose profiles behave consistently with Docker Compose.
-SERVICES=(mexal-automator)
+SERVICES=(front-end mex-puppet)
 if [[ ",${COMPOSE_PROFILES:-}," == *",analytic,"* || ",${COMPOSE_PROFILES:-}," == *",*,"* ]]; then
   SERVICES+=(csv-db)
   echo "Profile 'analytic' enabled (services: ${SERVICES[*]})"
