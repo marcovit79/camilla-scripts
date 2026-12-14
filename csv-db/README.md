@@ -14,7 +14,7 @@
   - **Enriched Per-File View (`v_<file_id>`)**: Adds `file_name`, `row_number`, and filename-derived metadata columns (`reference_date`, `export_ts`).
   - **Unified Historical Group View (`<group>_all`)**: Combines all per-file views in a group via `UNION ALL BY NAME` for cross-snapshot analysis.
   - **Latest-Snapshot Group View (`<group>`)**: Alias pointing to the most recent snapshot in each group.
-- **Custom SQL Views (`sql/`)**: Automatically loads and executes all `.sql` scripts in `SQL_SCRIPT_DIR` in alphabetical order (statements separated by `===` header lines), such as `foglio_articoli_no_formule` and `foglio_articoli` from [`sql/000__compute_foglio_articoli.sql`](./sql/000__compute_foglio_articoli.sql).
+- **Custom SQL Views (`sql/`)**: Automatically loads and executes all `.sql` scripts in `SQL_SCRIPT_DIR` in alphabetical order (statements separated by `===` header lines), such as view/column comments in [`sql/000__comment_group_views.sql`](./sql/000__comment_group_views.sql) and `foglio_articoli_no_formule` / `foglio_articoli` from [`sql/001__compute_foglio_articoli.sql`](./sql/001__compute_foglio_articoli.sql).
 - **Live Workspace Refresh**: Polls `DOWNLOAD_DIR` and `SQL_SCRIPT_DIR` every `REFRESH_INTERVAL_SEC` seconds (default `30s`) and automatically refreshes DuckDB views whenever CSV or SQL files are added, modified, or removed.
 - **Built-In DuckDB UI**: Starts DuckDB's embedded web UI (`CALL start_ui_server();`) and bridges it across the internal Docker network via a lightweight TCP proxy (`0.0.0.0:4214 -> localhost:4213`), making it accessible from the host through the `front-end` Nginx reverse proxy at `http://duckdb.localhost:8080/` without publishing any extra host port.
 - **Built-In Dash (`gropaul/dash`) Workbench**: Loads the `dash` DuckDB community extension (`CALL start_dash('0.0.0.0', 4200, ...);`), persists dashboards in the `dash_data` Docker volume (`/home/appuser/.duckdb/extension_data/dash`), and exposes the interactive visual SQL canvas and dashboard builder via `front-end` at `http://dash.localhost:8080/`.
@@ -30,7 +30,9 @@ csv-db/
 ├── design.md                                  # UML class diagram and OO design specification
 ├── requirements.txt                           # Python dependencies (duckdb==1.5.6)
 ├── sql/
-│   └── 000__compute_foglio_articoli.sql       # Custom DuckDB views (foglio_articoli_no_formule, foglio_articoli)
+│   ├── 000__comment_group_views.sql           # DuckDB COMMENT ON VIEW/COLUMN metadata for all group views (<group> & <group>_all)
+│   ├── 001__compute_foglio_articoli.sql       # Custom DuckDB views (foglio_articoli_no_formule, foglio_articoli)
+│   └── 002__inventory_description_changes.sql # Per-article before/after description change history (inventory_description_changes)
 └── src/
     ├── __init__.py
     ├── main.py                                # Long-running daemon, workspace watcher, DuckDB UI & TCP proxy
@@ -105,7 +107,7 @@ Example queries inside the DuckDB UI:
 ```sql
 SHOW TABLES;
 
--- Latest computed articles sheet (from sql/000__compute_foglio_articoli.sql)
+-- Latest computed articles sheet (from sql/001__compute_foglio_articoli.sql)
 SELECT * FROM foglio_articoli LIMIT 20;
 
 -- Latest inventory snapshot

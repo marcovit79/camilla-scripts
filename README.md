@@ -68,7 +68,9 @@ camilla-scripts/
 │   ├── design.md                                 # UML class diagram and OO design specification
 │   ├── requirements.txt                          # Python dependencies (duckdb==1.5.6)
 │   ├── sql/
-│   │   └── 000__compute_foglio_articoli.sql      # Custom DuckDB views (foglio_articoli_no_formule, foglio_articoli)
+│   │   ├── 000__comment_group_views.sql          # DuckDB COMMENT ON VIEW/COLUMN metadata for group views
+│   │   ├── 001__compute_foglio_articoli.sql      # Custom DuckDB views (foglio_articoli_no_formule, foglio_articoli)
+│   │   └── 002__inventory_description_changes.sql # Per-article before/after description change history
 │   └── src/
 │       ├── main.py                               # Long-running daemon, workspace watcher, DuckDB UI & TCP proxy
 │       ├── DuckDbInitializer.py                  # Orchestrator for CSV view registration, SQL scripts & CSV export
@@ -238,7 +240,7 @@ When the `analytic` profile is enabled, `csv-db` scans `/app/downloaded` on star
 ```sql
 SHOW TABLES;
 
--- Query the computed articles sheet (from csv-db/sql/000__compute_foglio_articoli.sql)
+-- Query the computed articles sheet (from csv-db/sql/001__compute_foglio_articoli.sql)
 SELECT * FROM foglio_articoli LIMIT 20;
 
 -- Query the latest inventory snapshot
