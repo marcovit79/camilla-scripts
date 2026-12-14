@@ -218,6 +218,7 @@ code {
 
 .dir-form input[type="text"],
 .retry-form input[type="number"],
+.cmd-group input[type="number"],
 input[type="date"] {
   background: var(--mantle);
   color: var(--text);
@@ -230,6 +231,10 @@ input[type="date"] {
 .retry-form input[type="number"],
 .batch-form input[type="number"] {
   width: 74px;
+}
+
+.cmd-group input[type="number"] {
+  width: 92px;
 }
 
 .batch-form {

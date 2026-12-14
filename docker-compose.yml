@@ -16,13 +16,14 @@ services:
     build:
       context: .
       dockerfile: docker/mex-puppet/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+      - path: .env.mexal
+        required: false
     environment:
       - API_HOST=0.0.0.0
       - API_PORT=8000
-      - GDRIVE_LINK_TO_TEMPLATE__ARTICLES=${GDRIVE_LINK_TO_TEMPLATE__ARTICLES:-}
-      - TELEGRAM_BOOT_NAME=${TELEGRAM_BOOT_NAME:-}
-      - TELEGRAM_BOOT_KEY=${TELEGRAM_BOOT_KEY:-}
-      - TELEGRAM_DESTINATION_ID=${TELEGRAM_DESTINATION_ID:-}
     expose:
       - "6081"
       - "8000"

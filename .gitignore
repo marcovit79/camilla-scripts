@@ -8,4 +8,4 @@ rProject/.Rproj.user
 
 **/__pycache__/
 downloads
-.env
+.env*

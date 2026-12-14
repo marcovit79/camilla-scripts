@@ -10,6 +10,7 @@ from selenium.webdriver.common.by import By
 
 from pages.LoginPage import LoginPage
 from pages.ChooseRolePage import ChooseRolePage
+from pages.ChooseCompanyPage import ChooseCompanyPage
 from pages.MenuBar import MenuBar
 from pages.PrintInventoryPage import PrintInventoryPage
 from pages.PrintArticlesNaturePage import PrintArticlesNaturePage
@@ -209,7 +210,10 @@ class MexalPuppet:
       self.logger.info(" ... Success!")
       
       self.logger.info("Start login process ...")
-      self.login_page.fill_form("camillaemporio", "MARCOV")
+      self.login_page.fill_form("camillaemporio", os.getenv("MEXAL_USERNAME", ""))
+      pwd = os.getenv("MEXAL_PASSWORD")
+      if pwd:
+        self.login_page.enter_password( pwd )
     except Exception as e:
       self._handle_error(e)
 
@@ -226,7 +230,7 @@ class MexalPuppet:
     
       if self.choose_role_window.wait_page_loading(): 
         self.logger.info(" ... window detected, choose role ...")
-        self.choose_role_window.select_role("A")
+        self.choose_role_window.select_role("S") # Solution
         self.choose_role_window.click_ok()
         self.logger.info(" ... role chosed!")
         self.choose_role_window.clean_main_menu()
@@ -248,6 +252,23 @@ class MexalPuppet:
       keyboard = KeyboardInput(self.driver, self.logger)
       keyboard.send_enter()
 
+    except Exception as e:
+      self._handle_error(e)
+  
+  def choose_year(self, year = None):
+    try:
+      if not year:
+        year = datetime.now().year
+
+      self.menu_bar = MenuBar(self.driver, self.logger)
+      self.menu_bar.reinit()
+      self.menu_bar.select_command( None, ["^Apertura azienda$"])
+
+      choose_company_page = ChooseCompanyPage( self.driver, self.logger )
+      choose_company_page.choose_company_year( r"^.*CAMILLA EMPORIO DI COMUNITA.*$", year )
+
+      #self.menu_bar.reinit()
+      
     except Exception as e:
       self._handle_error(e)
 

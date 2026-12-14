@@ -47,6 +47,29 @@ class RefDateParams(BaseModel):
     return dt.strftime("%Y-%m-%d") if dt is not None else None
 
 
+class ChooseYearParams(BaseModel):
+  model_config = ConfigDict(extra="forbid")
+  year: int | None = None
+
+  @field_validator("year", mode="before")
+  @classmethod
+  def validate_year(cls, value: Any) -> int | None:
+    if value is None:
+      return None
+    if isinstance(value, bool) or isinstance(value, float):
+      raise ValueError("year must be a 4-digit integer (e.g. 2026).")
+    if isinstance(value, str):
+      cleaned = value.strip()
+      if not cleaned:
+        return None
+      if not cleaned.isdigit():
+        raise ValueError("year must be a 4-digit integer (e.g. 2026).")
+      value = int(cleaned)
+    if not isinstance(value, int) or value < 1900 or value > 2100:
+      raise ValueError("year must be a 4-digit integer between 1900 and 2100.")
+    return value
+
+
 class SetDownloadDirParams(BaseModel):
   model_config = ConfigDict(extra="forbid")
   target_dir: str
@@ -157,6 +180,20 @@ class LogoutCommand(Command):
   def execute(self, puppet: Any, params: BaseModel) -> dict[str, Any]:
     puppet.do_logout()
     return {"action": self.name}
+
+
+class ChooseYearCommand(Command):
+  name = "choose_year"
+  params_model = ChooseYearParams
+
+  def execute(self, puppet: Any, params: BaseModel) -> dict[str, Any]:
+    assert isinstance(params, ChooseYearParams)
+    resolved_year = params.year if params.year is not None else datetime.now().year
+    puppet.choose_year(resolved_year)
+    return {
+      "action": self.name,
+      "year": resolved_year,
+    }
 
 
 class ExportInventoryCommand(Command):
@@ -347,6 +384,7 @@ def build_default_registry() -> CommandRegistry:
     OpenLoginCommand(),
     LoginCommand(),
     LogoutCommand(),
+    ChooseYearCommand(),
     ExportInventoryCommand(),
     ExportArticlesArchiveCommand(),
     ExportAliasArchiveCommand(),

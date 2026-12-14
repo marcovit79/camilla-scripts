@@ -10,6 +10,7 @@ class LoginPage:
   # --- 1. Locators ---
   DOMAIN_INPUT = (By.XPATH, "(//input[@name='demetra'])")
   USERNAME_INPUT = (By.XPATH, "(//input[@name='urania'])")
+  PASSWORD_INPUT = (By.XPATH, "(//input[@name='pasifae'])")
   LOGIN_BUTTON = (By.CSS_SELECTOR, "input[type='submit']#login")
 
   def __init__(self, driver, logger, wait_seconds = 10):
@@ -33,6 +34,11 @@ class LoginPage:
     username_field = self.wait.until(EC.element_to_be_clickable(self.USERNAME_INPUT))
     username_field.clear()
     username_field.send_keys(username_text)
+  
+  def enter_password(self, password_text):
+    password_field = self.wait.until(EC.element_to_be_clickable(self.PASSWORD_INPUT))
+    password_field.clear()
+    password_field.send_keys(password_text)
 
   def click_login(self):
     login_btn = self.wait.until(EC.element_to_be_clickable(self.LOGIN_BUTTON))

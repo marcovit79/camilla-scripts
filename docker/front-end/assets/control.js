@@ -9,6 +9,8 @@ const resetDirBtn = document.getElementById("reset-dir-btn");
 const retryForm = document.getElementById("retry-form");
 const retryAttemptsInput = document.getElementById("retry-attempts-input");
 const feedbackBanner = document.getElementById("feedback-banner");
+const chooseYearInput = document.getElementById("choose-year-input");
+const chooseYearBtn = document.getElementById("choose-year-btn");
 const invDateInput = document.getElementById("inv-date-input");
 const exportInvBtn = document.getElementById("export-inv-btn");
 const batchInvForm = document.getElementById("batch-inv-form");
@@ -42,8 +44,10 @@ let feedbackTimer = null;
 let logEntries = [];
 let currentRunningJob = null;
 
-// Initialize date pickers to today & DuckDB UI / Dash links
-const todayIso = new Date().toISOString().slice(0, 10);
+// Initialize date/year pickers to today & DuckDB UI / Dash links
+const now = new Date();
+const todayIso = now.toISOString().slice(0, 10);
+chooseYearInput.value = String(now.getFullYear());
 invDateInput.value = todayIso;
 batchFromDate.value = todayIso;
 batchToDate.value = todayIso;
@@ -507,6 +511,20 @@ document.querySelectorAll("[data-cmd]").forEach((btn) => {
   btn.addEventListener("click", () => {
     sendCommand(btn.dataset.cmd, {});
   });
+});
+
+chooseYearBtn.addEventListener("click", () => {
+  const raw = chooseYearInput.value.trim();
+  if (!raw) {
+    sendCommand("choose_year", {});
+    return;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isInteger(parsed) || parsed < 1900 || parsed > 2100 || String(parsed) !== raw) {
+    showFeedback("Anno must be a 4-digit integer between 1900 and 2100.", true);
+    return;
+  }
+  sendCommand("choose_year", { year: parsed });
 });
 
 exportInvBtn.addEventListener("click", () => {
