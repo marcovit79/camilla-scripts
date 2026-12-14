@@ -15,8 +15,8 @@ COMMENT ON COLUMN alias_articles."COLLI" IS 'Numero colli associato all''alias.'
 COMMENT ON COLUMN alias_articles."QTA" IS 'Quantita associata all''alias.';
 COMMENT ON COLUMN alias_articles."UMIS" IS 'Unita di misura associata all''alias.';
 
-=== Commenti vista e colonne: alias_articles_all (storico completo)
-COMMENT ON VIEW alias_articles_all IS 'Storico completo (UNION ALL BY NAME) di tutti gli snapshot degli alias articolo Mexal.';
+=== Commenti tabella e colonne: alias_articles_all (storico completo)
+COMMENT ON TABLE alias_articles_all IS 'Tabella storica unificata di tutti gli snapshot degli alias articolo Mexal.';
 COMMENT ON COLUMN alias_articles_all."file_name" IS 'Nome del file CSV sorgente esportato da Mexal.';
 COMMENT ON COLUMN alias_articles_all."row_number" IS 'Numero progressivo della riga nel file CSV sorgente (1-based).';
 COMMENT ON COLUMN alias_articles_all."export_ts" IS 'Timestamp di esportazione estratto dal nome file (YYYY-MM-DD HH:MM).';
@@ -109,8 +109,8 @@ COMMENT ON COLUMN articles_1_anag."TIPPROV16" IS 'Tipo provvigione agente fascia
 COMMENT ON COLUMN articles_1_anag."TIPPROV17" IS 'Tipo provvigione agente fascia 17 (es. %).';
 COMMENT ON COLUMN articles_1_anag."TIPPROV18" IS 'Tipo provvigione agente fascia 18 (es. %).';
 
-=== Commenti vista e colonne: articles_1_anag_all (storico completo)
-COMMENT ON VIEW articles_1_anag_all IS 'Storico completo (UNION ALL BY NAME) di tutti gli snapshot dell''anagrafica articoli Mexal.';
+=== Commenti tabella e colonne: articles_1_anag_all (storico completo)
+COMMENT ON TABLE articles_1_anag_all IS 'Tabella storica unificata di tutti gli snapshot dell''anagrafica articoli Mexal.';
 COMMENT ON COLUMN articles_1_anag_all."file_name" IS 'Nome del file CSV sorgente esportato da Mexal.';
 COMMENT ON COLUMN articles_1_anag_all."row_number" IS 'Numero progressivo della riga nel file CSV sorgente (1-based).';
 COMMENT ON COLUMN articles_1_anag_all."export_ts" IS 'Timestamp di esportazione estratto dal nome file (YYYY-MM-DD HH:MM).';
@@ -194,8 +194,8 @@ COMMENT ON COLUMN articles_5_prices."export_ts" IS 'Timestamp di esportazione es
 COMMENT ON COLUMN articles_5_prices."ARCOD" IS 'Codice articolo / SKU (join con articles_1_anag.ARCOD).';
 COMMENT ON COLUMN articles_5_prices."ARPRZ_1" IS 'Prezzo di vendita listino 1 IVA inclusa (VARCHAR con virgola decimale).';
 
-=== Commenti vista e colonne: articles_5_prices_all (storico completo)
-COMMENT ON VIEW articles_5_prices_all IS 'Storico completo (UNION ALL BY NAME) di tutti gli snapshot dei prezzi di vendita Mexal.';
+=== Commenti tabella e colonne: articles_5_prices_all (storico completo)
+COMMENT ON TABLE articles_5_prices_all IS 'Tabella storica unificata di tutti gli snapshot dei prezzi di vendita Mexal.';
 COMMENT ON COLUMN articles_5_prices_all."file_name" IS 'Nome del file CSV sorgente esportato da Mexal.';
 COMMENT ON COLUMN articles_5_prices_all."row_number" IS 'Numero progressivo della riga nel file CSV sorgente (1-based).';
 COMMENT ON COLUMN articles_5_prices_all."export_ts" IS 'Timestamp di esportazione estratto dal nome file (YYYY-MM-DD HH:MM).';
@@ -220,8 +220,8 @@ COMMENT ON COLUMN inventory."Prezzo" IS 'Prezzo unitario di valorizzazione inven
 COMMENT ON COLUMN inventory."Flag_prezzo" IS 'Indicatore origine/tipo prezzo di valorizzazione (es. u = ultimo costo).';
 COMMENT ON COLUMN inventory."Valore" IS 'Valore complessivo della giacenza (Esistenza x Prezzo, VARCHAR con virgola decimale).';
 
-=== Commenti vista e colonne: inventory_all (storico completo)
-COMMENT ON VIEW inventory_all IS 'Storico completo (UNION ALL BY NAME) di tutti gli snapshot di inventario Mexal.';
+=== Commenti tabella e colonne: inventory_all (storico completo)
+COMMENT ON TABLE inventory_all IS 'Tabella storica unificata di tutti gli snapshot di inventario Mexal.';
 COMMENT ON COLUMN inventory_all."file_name" IS 'Nome del file CSV sorgente dell''inventario esportato da Mexal.';
 COMMENT ON COLUMN inventory_all."row_number" IS 'Numero progressivo della riga nel file CSV sorgente (1-based).';
 COMMENT ON COLUMN inventory_all."reference_date" IS 'Data di riferimento contabile/magazzino dell''inventario (YYYY-MM-DD).';
@@ -367,8 +367,8 @@ COMMENT ON COLUMN suppliers."PCPARDEST8" IS 'Flag parametro destinazione documen
 COMMENT ON COLUMN suppliers."PCPARDEST9" IS 'Flag parametro destinazione documenti 9 (S/N).';
 COMMENT ON COLUMN suppliers."PCPARDEST10" IS 'Flag parametro destinazione documenti 10 (S/N).';
 
-=== Commenti vista e colonne: suppliers_all (storico completo)
-COMMENT ON VIEW suppliers_all IS 'Storico completo (UNION ALL BY NAME) di tutti gli snapshot dell''anagrafica fornitori Mexal.';
+=== Commenti tabella e colonne: suppliers_all (storico completo)
+COMMENT ON TABLE suppliers_all IS 'Tabella storica unificata di tutti gli snapshot dell''anagrafica fornitori Mexal.';
 COMMENT ON COLUMN suppliers_all."file_name" IS 'Nome del file CSV sorgente esportato da Mexal.';
 COMMENT ON COLUMN suppliers_all."row_number" IS 'Numero progressivo della riga nel file CSV sorgente (1-based).';
 COMMENT ON COLUMN suppliers_all."export_ts" IS 'Timestamp di esportazione estratto dal nome file (YYYY-MM-DD HH:MM).';
@@ -506,8 +506,8 @@ COMMENT ON COLUMN articles_natures."Descrizione" IS 'Descrizione leggibile della
 COMMENT ON COLUMN articles_natures."Creazione" IS 'Data creazione voce in Mexal (dd/MM/yyyy).';
 COMMENT ON COLUMN articles_natures."Aggiornamento" IS 'Data ultimo aggiornamento voce in Mexal (dd/MM/yyyy).';
 
-=== Commenti vista e colonne: articles_natures_all (storico completo)
-COMMENT ON VIEW articles_natures_all IS 'Storico completo (UNION ALL BY NAME) di tutti gli snapshot delle nature articolo Mexal.';
+=== Commenti tabella e colonne: articles_natures_all (storico completo)
+COMMENT ON TABLE articles_natures_all IS 'Tabella storica unificata di tutti gli snapshot delle nature articolo Mexal.';
 COMMENT ON COLUMN articles_natures_all."file_name" IS 'Nome del file CSV sorgente esportato da Mexal.';
 COMMENT ON COLUMN articles_natures_all."row_number" IS 'Numero progressivo della riga nel file CSV sorgente (1-based).';
 COMMENT ON COLUMN articles_natures_all."export_ts" IS 'Timestamp di esportazione estratto dal nome file (YYYY-MM-DD HH:MM).';
@@ -528,8 +528,8 @@ COMMENT ON COLUMN articles_categories."Descrizione_padre" IS 'Descrizione della 
 COMMENT ON COLUMN articles_categories."Creazione" IS 'Data creazione categoria in Mexal (dd/MM/yyyy).';
 COMMENT ON COLUMN articles_categories."Aggiornamento" IS 'Data ultimo aggiornamento categoria in Mexal (dd/MM/yyyy).';
 
-=== Commenti vista e colonne: articles_categories_all (storico completo)
-COMMENT ON VIEW articles_categories_all IS 'Storico completo (UNION ALL BY NAME) di tutti gli snapshot delle categorie merceologiche Mexal.';
+=== Commenti tabella e colonne: articles_categories_all (storico completo)
+COMMENT ON TABLE articles_categories_all IS 'Tabella storica unificata di tutti gli snapshot delle categorie merceologiche Mexal.';
 COMMENT ON COLUMN articles_categories_all."file_name" IS 'Nome del file CSV sorgente esportato da Mexal.';
 COMMENT ON COLUMN articles_categories_all."row_number" IS 'Numero progressivo della riga nel file CSV sorgente (1-based).';
 COMMENT ON COLUMN articles_categories_all."export_ts" IS 'Timestamp di esportazione estratto dal nome file (YYYY-MM-DD HH:MM).';

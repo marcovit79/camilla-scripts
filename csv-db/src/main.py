@@ -230,8 +230,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
   parser.add_argument(
     "--recreate-tables",
     action=argparse.BooleanOptionalAction,
-    default=_parse_bool_env("RECREATE_TABLES", True),
-    help="Recreate existing z_ext_*/v_* views on each refresh (default: RECREATE_TABLES or true).",
+    default=_parse_bool_env("RECREATE_TABLES", False),
+    help="Force full reload of all <group>_all tables on each refresh (default: RECREATE_TABLES or false; new/modified/deleted CSVs are synced incrementally).",
   )
   parser.add_argument(
     "--ui",

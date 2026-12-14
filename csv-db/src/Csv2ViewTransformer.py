@@ -1,19 +1,20 @@
-"""Csv2ViewTransformer for generating DuckDB lazy CSV views and enriched per-file views."""
+"""Csv2ViewTransformer for generating DuckDB group table DDL and CSV ingestion SQL."""
 
 from __future__ import annotations
 
 import os
 import re
 
+from CsvGroup import CsvGroup
 from CsvInfo import CsvInfo
 
 
 class Csv2ViewTransformer:
   """
   Concrete class responsible for identifier sanitization and generating the
-  DuckDB SQL statements (lazy `z_ext_<file_id>` VIEW over `read_csv(...)` and
-  enriched `v_<file_id>` VIEW) for a single CsvInfo object, delegating
-  group-specific column projections to CsvGroup.
+  DuckDB SQL statements that materialize a CsvInfo file directly into its
+  unified `<group>_all` table (with pre-computed `file_name`, `row_number`,
+  and filename-derived metadata columns).
   """
 
   def __init__(self, csvInfo: CsvInfo):
@@ -41,7 +42,7 @@ class Csv2ViewTransformer:
   def _getSanitizedColumns(self) -> list[str]:
     """
     Sanitizes all CSV header column names and deduplicates them case-insensitively
-    against reserved view metadata columns (`file_name`, `row_number`, and any
+    against reserved metadata columns (`file_name`, `row_number`, and any
     filename-derived columns such as `reference_date`, `export_ts`).
     """
     seen = {"file_name", "row_number", "reference_date", "export_ts"}
@@ -82,26 +83,58 @@ class Csv2ViewTransformer:
   # Alias matching exact diagram method name
   defineViewColumnsFromFileNameArgs = _defineViewColumnsFromFileNameArgs
 
-  def getSanitizedSingleFileTableName(self) -> str:
+  def getGroupName(self) -> str:
     """
-    Returns the DuckDB lazy external view name for the file: `z_ext_<file_id>`.
+    Returns the logical group name (`csvInfo.groupName.getGroupName()`) to which
+    this file belongs.
     """
-    return f"z_ext_{self._getSanitizedFileName()}"
+    return self._csvInfo.groupName.getGroupName()
 
-  def getSanitizedSingleFileViewName(self) -> str:
+  def getGroupTableName(self) -> str:
     """
-    Returns the DuckDB per-file enriched view name: `v_<file_id>`.
+    Returns the unified DuckDB physical table name for this file's group: `<group>_all`.
     """
-    return f"v_{self._getSanitizedFileName()}"
+    return f"{self.getGroupName()}_all"
 
-  def getSingleFileExternalTableSql(self) -> str:
+  def getGroupTableColumns(self) -> list[tuple[str, str]]:
     """
-    Generates a DuckDB lazy `CREATE OR REPLACE VIEW "z_ext_<file_id>"` backed by
-    `read_csv(...)` with all sanitized CSV columns typed as `VARCHAR`, semicolon
-    delimiter, detected encoding (`utf-8` or `cp1252`), and safe handling for
-    trailing empty semicolon columns.
+    Returns the ordered list of `(column_name, sql_type)` pairs expected in
+    `<group>_all` for this CSV file (metadata columns followed by sanitized
+    CSV header columns typed as `VARCHAR`).
     """
-    ext_view_name = self.getSanitizedSingleFileTableName()
+    cols: list[tuple[str, str]] = [
+      ("file_name", "VARCHAR"),
+      ("row_number", "BIGINT"),
+    ]
+    if self._csvInfo.groupName is CsvGroup.INVENTORY and "reference_date" in self._csvInfo.nameArgs:
+      cols.append(("reference_date", "VARCHAR"))
+    if "export_ts" in self._csvInfo.nameArgs:
+      cols.append(("export_ts", "VARCHAR"))
+
+    for col in self._getSanitizedColumns():
+      cols.append((col, "VARCHAR"))
+    return cols
+
+  def getCreateGroupTableSql(self) -> str:
+    """
+    Generates a DuckDB `CREATE TABLE IF NOT EXISTS "<group>_all"` statement
+    defining metadata columns and sanitized CSV columns.
+    """
+    table_name = self.getGroupTableName()
+    col_defs = ",\n  ".join(
+      f'"{col}" {col_type}' for col, col_type in self.getGroupTableColumns()
+    )
+    return f"""CREATE TABLE IF NOT EXISTS "{table_name}" (
+  {col_defs}
+)"""
+
+  def getInsertFileSql(self) -> str:
+    """
+    Generates a DuckDB `INSERT INTO "<group>_all" BY NAME SELECT ... FROM read_csv(...)`
+    statement that loads this CSV file directly into its unified group table with
+    pre-computed `file_name`, `row_number`, and filename-derived metadata columns.
+    """
+    table_name = self.getGroupTableName()
     data_cols = self._getSanitizedColumns()
     csv_cols = list(data_cols)
     if self._csvInfo.hasTrailingDelimiter:
@@ -114,13 +147,22 @@ class Csv2ViewTransformer:
     cols_map_entries = ",\n    ".join(
       f"'{col.replace(chr(39), chr(39) * 2)}': 'VARCHAR'" for col in csv_cols
     )
-    select_cols = ",\n  ".join(f'"{col}"' for col in data_cols)
+    escaped_fname = self._csvInfo.fullName.replace("'", "''")
     escaped_path = self._csvInfo.fullPath.replace("'", "''")
     escaped_encoding = self._csvInfo.encoding.replace("'", "''")
+    extra_cols = self._defineViewColumnsFromFileNameArgs()
 
-    return f"""CREATE OR REPLACE VIEW "{ext_view_name}" AS
+    select_items = [
+      f"'{escaped_fname}' AS \"file_name\"",
+      'ROW_NUMBER() OVER () AS "row_number"',
+      *extra_cols,
+      *(f'"{col}"' for col in data_cols),
+    ]
+    select_clause = ",\n  ".join(select_items)
+
+    return f"""INSERT INTO "{table_name}" BY NAME
 SELECT
-  {select_cols}
+  {select_clause}
 FROM read_csv(
   '{escaped_path}',
   delim=';',
@@ -135,32 +177,3 @@ FROM read_csv(
     {cols_map_entries}
   }}
 )"""
-
-  def getSingleFileViewSql(self) -> str:
-    """
-    Generates the SELECT query for `v_<file_id>` that prepends `file_name`,
-    `row_number`, any additional filename-derived metadata columns, and `*`
-    from `z_ext_<file_id>`.
-    """
-    ext_view_name = self.getSanitizedSingleFileTableName()
-    escaped_fname = self._csvInfo.fullName.replace("'", "''")
-    extra_cols = self._defineViewColumnsFromFileNameArgs()
-
-    select_items = [
-      f"'{escaped_fname}' AS \"file_name\"",
-      'ROW_NUMBER() OVER () AS "row_number"',
-      *extra_cols,
-      "*",
-    ]
-    select_clause = ",\n  ".join(select_items)
-
-    return f"""SELECT
-  {select_clause}
-FROM "{ext_view_name}" """.rstrip()
-
-  def getGroupName(self) -> str:
-    """
-    Returns the logical group name (`csvInfo.groupName.getGroupName()`) to which
-    this file's view belongs.
-    """
-    return self._csvInfo.groupName.getGroupName()

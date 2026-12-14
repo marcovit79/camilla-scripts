@@ -21,6 +21,7 @@ class CsvGroup(Enum):
       r"^alias_articles_(?P<export_date>\d{4}-\d{2}-\d{2})_(?P<export_time>\d{2}-\d{2})\.csv$",
       re.IGNORECASE,
     ),
+    ("ARTICOLO", "export_ts"),
   )
   ARTICLE_1_ANAGRAPHIC = (
     "articles_1_anag",
@@ -28,6 +29,7 @@ class CsvGroup(Enum):
       r"^articles_1_anag_(?P<export_date>\d{4}-\d{2}-\d{2})_(?P<export_time>\d{2}-\d{2})\.csv$",
       re.IGNORECASE,
     ),
+    ("ARCOD", "export_ts"),
   )
   ARTICLE_5_PRICES = (
     "articles_5_prices",
@@ -35,6 +37,7 @@ class CsvGroup(Enum):
       r"^articles_5_prices_(?P<export_date>\d{4}-\d{2}-\d{2})_(?P<export_time>\d{2}-\d{2})\.csv$",
       re.IGNORECASE,
     ),
+    ("ARCOD", "export_ts"),
   )
   INVENTORY = (
     "inventory",
@@ -42,6 +45,7 @@ class CsvGroup(Enum):
       r"^inventory_(?P<reference_date>\d{8})_(?P<export_date>\d{4}-\d{2}-\d{2})_(?P<export_time>\d{2}-\d{2})\.csv$",
       re.IGNORECASE,
     ),
+    ("Codice_articolo", "reference_date", "export_ts"),
   )
   SUPPLIERS = (
     "suppliers",
@@ -49,6 +53,7 @@ class CsvGroup(Enum):
       r"^(?:fornitori|suppliers)_(?P<export_date>\d{4}-\d{2}-\d{2})_(?P<export_time>\d{2}-\d{2})\.csv$",
       re.IGNORECASE,
     ),
+    ("PCCOD", "export_ts"),
   )
   ARTICLES_NATURES = (
     "articles_natures",
@@ -56,6 +61,7 @@ class CsvGroup(Enum):
       r"^(?:articles_natures)_(?P<export_date>\d{4}-\d{2}-\d{2})_(?P<export_time>\d{2}-\d{2})\.csv$",
       re.IGNORECASE,
     ),
+    ("Codice", "export_ts"),
   )
   ARTICLES_CATEGORIES = (
     "articles_categories",
@@ -63,11 +69,18 @@ class CsvGroup(Enum):
       r"^(?:articles_categories)_(?P<export_date>\d{4}-\d{2}-\d{2})_(?P<export_time>\d{2}-\d{2})\.csv$",
       re.IGNORECASE,
     ),
+    ("Codice", "export_ts"),
   )
 
-  def __init__(self, group_name: str, filename_regex: re.Pattern):
+  def __init__(
+    self,
+    group_name: str,
+    filename_regex: re.Pattern,
+    sort_columns: tuple[str, ...] = (),
+  ):
     self._group_name = group_name
     self._filename_regex = filename_regex
+    self._sort_columns = sort_columns
 
   @staticmethod
   def selectGroupByFileName(fullName: str) -> "CsvGroup":
@@ -93,9 +106,16 @@ class CsvGroup(Enum):
   def getGroupName(self) -> str:
     """
     Returns the sanitized lowercase SQL identifier for the group, used as the
-    base name for unified group views.
+    base name for unified group tables (`<group>_all`) and latest views (`<group>`).
     """
     return self._group_name
+
+  def getSortColumns(self) -> tuple[str, ...]:
+    """
+    Returns the preferred sort key columns for ordering `<group>_all` so DuckDB
+    builds tight min/max zone maps and optimal columnar compression.
+    """
+    return self._sort_columns
 
   def parseFileName(self, fullName: str) -> dict[str, str]:
     """

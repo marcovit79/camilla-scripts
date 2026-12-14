@@ -7,6 +7,7 @@ import os
 
 from CsvGroup import CsvGroup
 from CsvInfo import CsvInfo
+from errors import CsvInfoNotSupported
 
 
 class CsvRepository:
@@ -112,6 +113,10 @@ class CsvRepository:
       header_line = f.readline()
 
     raw_header = header_line.rstrip("\r\n")
+    if raw_header.lstrip().startswith("{\\rtf"):
+      raise CsvInfoNotSupported(
+        f"File '{file_name}' appears to be an RTF document rather than a CSV file."
+      )
     has_trailing_delimiter = False
     if not raw_header.strip():
       header_names: list[str] = []

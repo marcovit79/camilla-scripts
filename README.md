@@ -4,7 +4,7 @@
 
 Because the Mexal web client renders its application workspace inside HTML5 `<canvas>` elements rather than standard DOM nodes, traditional Selenium selectors cannot directly inspect or click internal UI controls after authentication. **mex-puppet** solves this by combining **Selenium WebDriver** with **OpenCV** and **Tesseract OCR** (configured for Italian) to capture canvas frames, reconstruct text hierarchies, overlay real-time SVG visual highlights, and calculate exact pixel coordinates for mouse and keyboard automation.
 
-Exported data files (inventory reports and CSV archives) are automatically exposed over **WebDAV**, synced to the host filesystem via **rclone**, and indexed as lazy views by the optional **`csv-db`** (**DuckDB**) analytics container with an embedded browser UI.
+Exported data files (inventory reports and CSV archives) are automatically exposed over **WebDAV**, synced to the host filesystem via **rclone**, and loaded into in-memory tables and SQL views by the optional **`csv-db`** (**DuckDB**) analytics container with embedded **DuckDB UI** and **Dash** web interfaces.
 
 ---
 
@@ -24,7 +24,7 @@ Exported data files (inventory reports and CSV archives) are automatically expos
   - **Suppliers (`Fornitori`)**: Exports supplier chart-of-accounts records from *Export rubrica piano dei conti CSV*.
   - **Article Natures & Categories (`Nature Art.`, `Cat. Art.`)**: Exports and converts RTF lookup tables (`articles_natures_*.csv`, `articles_categories_*.csv`).
 - **Zero-Config DuckDB Analytics & UI (`csv-db`, `analytic` profile)**:
-  Recursively scans exported `.csv` files in the shared `downloaded_files` volume and registers lazy DuckDB `read_csv` views (`z_ext_*`), enriched per-file views (`v_*` with `file_name`, `row_number`, and filename metadata), unified multi-file `UNION ALL BY NAME` historical views (`*_all`), latest-snapshot alias views (`inventory`, `articles_1_anag`, `articles_5_prices`, `alias_articles`, `suppliers`, `articles_natures`, `articles_categories`), and custom views from `csv-db/sql/*.sql` (such as `foglio_articoli`), exposed via `front-end` at `http://duckdb.localhost:8080/`.
+  Recursively scans exported `.csv` files in the shared `downloaded_files` volume, incrementally loads them into unified zone-map-sorted in-memory DuckDB tables (`*_all` with pre-computed `file_name`, `row_number`, and filename metadata), and registers latest-snapshot alias views (`inventory`, `articles_1_anag`, `articles_5_prices`, `alias_articles`, `suppliers`, `articles_natures`, `articles_categories`) plus custom views from `csv-db/sql/*.sql` (such as `foglio_articoli` and `inventory_description_changes`), exposed via `front-end` at `http://duckdb.localhost:8080/` and `http://dash.localhost:8080/`.
 - **WebDAV File Sharing & Host Sync**:
   Exposes downloaded archives (`/webdav/`) and OCR debug artifacts (`/webdav/tmp/`) over HTTP/WebDAV, with automatic background synchronization to `./downloads` on the host via `build_and_run.sh`.
 

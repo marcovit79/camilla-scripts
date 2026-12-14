@@ -1,6 +1,6 @@
 # `csv-db` — Object-Oriented Design
 
-This document describes the object-oriented design of the standalone **`csv-db`** Python service. Running in its own container with the shared `downloaded_files` volume mounted at `/app/downloaded`, `csv-db` recursively discovers semicolon-delimited Mexal `.csv` exports, registers lazy DuckDB `read_csv` views (`z_ext_*`), enriched per-file views (`v_*`), unified historical group views (`<group>_all`), latest-snapshot views (`<group>`), and custom SQL views from `csv-db/sql/`, and exposes the embedded **DuckDB UI** HTTP server.
+This document describes the object-oriented design of the standalone **`csv-db`** Python service. Running in its own container with the shared `downloaded_files` volume mounted at `/app/downloaded`, `csv-db` recursively discovers semicolon-delimited Mexal `.csv` exports, incrementally loads them into unified zone-map-sorted DuckDB group tables (`<group>_all`, tracked via `_csv_loaded_files`), registers latest-snapshot views (`<group>`) and custom SQL views from `csv-db/sql/`, and exposes the embedded **DuckDB UI** and **Dash** HTTP servers.
 
 ## Class Diagram
 
@@ -28,6 +28,7 @@ classDiagram
 
     +[static] selectGroupByFileName( string fullName ) CsvGroup
     +getGroupName() string
+    +getSortColumns() string[]
     +parseFileName( string fullName ) Map~string,string~
     +defineViewColumnsFromFileNameArgs( Map~string,string~ args ) string[]
   }
@@ -69,11 +70,11 @@ classDiagram
     -getSanitizedColumns() string[]
     -getSanitizedFileName() string
     -defineViewColumnsFromFileNameArgs() string[]
-    +getSanitizedSingleFileTableName() string
-    +getSanitizedSingleFileViewName() string
-    +getSingleFileExternalTableSql() string
-    +getSingleFileViewSql() string
     +getGroupName() string
+    +getGroupTableName() string
+    +getGroupTableColumns() tuple[]
+    +getCreateGroupTableSql() string
+    +getInsertFileSql() string
   }
   Csv2ViewTransformer ..> CsvInfo
   Csv2ViewTransformer ..> CsvGroup
@@ -117,9 +118,9 @@ classDiagram
     +DuckDbInitializer( csvFolder, sqlScriptFolder, databasePath, connection, recreateTables )
     +updateTablesFromFiles()
     +exportViewToCsv( string viewName, string outputCsvPath, int batchSize ) string
-    -createSingleFileTableAndView( CsvInfo csvInfo )
-    -createUnionAllGroupView( CsvGroup csvGroup, CsvInfo[] csvFiles )
+    -syncGroupTable( CsvGroup csvGroup, CsvInfo[] csvFiles )
     -createMostRecentDataGroupView( CsvGroup csvGroup, CsvInfo[] csvFiles )
+    -cleanupRemovedGroups( Set~string~ activeGroupNames )
     -executeAllSqlScripts()
   }
   DuckDbInitializer ..> CsvRepository
@@ -174,8 +175,8 @@ Recursively scans `csvFolder` (skipping `tmp/` and hidden directories), detects 
 
 ### 5. `Csv2ViewTransformer` & `Csv2ViewTransformerFactory`
 Validates `CsvInfo` metadata, sanitizes SQL identifiers (avoiding collisions with `file_name`, `row_number`, `reference_date`, `export_ts`), and generates:
-- `z_ext_<file_id>`: Lazy DuckDB `CREATE OR REPLACE VIEW` over `read_csv(...)` with all columns typed as `VARCHAR`, `delim=';'`, `header=true`, and the detected encoding.
-- `v_<file_id>`: Enriched per-file `SELECT` prepending `file_name`, `row_number`, and filename-derived metadata columns (`reference_date`, `export_ts`).
+- `CREATE TABLE IF NOT EXISTS "<group>_all" (...)`: Physical table schema with metadata columns (`file_name VARCHAR`, `row_number BIGINT`, optional `reference_date VARCHAR`, `export_ts VARCHAR`) and sanitized `VARCHAR` CSV columns.
+- `INSERT INTO "<group>_all" BY NAME SELECT ... FROM read_csv(...)`: Loads each CSV file directly into its unified group table with pre-computed `row_number` and filename-derived metadata.
 
 ### 6. `SqlClient` (`SqlClient.py`)
 Manages a DuckDB connection (`:memory:`, a `.duckdb` file, or an externally injected `duckdb.DuckDBPyConnection`), provides `doSql()` for dictionary results and `iterQueryBatches()` for streaming large exports, and only closes connections it owns.
@@ -185,10 +186,11 @@ Scans `SQL_SCRIPT_DIR` (default `csv-db/sql/`) for `.sql` files in alphabetical 
 
 ### 8. `DuckDbInitializer` (`DuckDbInitializer.py`)
 Orchestrates:
-1. Recursive CSV discovery and per-file `z_ext_*` / `v_*` view registration.
-2. Group-level `UNION ALL BY NAME` historical views (`<group>_all`) and latest-snapshot alias views (`<group>`).
-3. Alphabetical execution of custom SQL scripts (`sql/*.sql`) once at least one CSV group is registered.
-4. Italian-locale UTF-8 `;`-delimited CSV export via `exportViewToCsv()`.
+1. Recursive CSV discovery (skipping `tmp/`, hidden directories, and non-CSV/RTF files) grouped by `CsvGroup`.
+2. Incremental synchronization into unified physical `<group>_all` tables (tracked via `_csv_loaded_files` using `(file_size, mtime_ns)`), dynamic schema evolution (`ADD COLUMN IF NOT EXISTS`), zone-map sorting by `CsvGroup.getSortColumns()`, and latest-snapshot `<group>` view creation.
+3. Cleanup of any groups whose CSV files were removed.
+4. Alphabetical execution of custom SQL scripts (`sql/*.sql`) once at least one CSV group is registered.
+5. Italian-locale UTF-8 `;`-delimited CSV export via `exportViewToCsv()`.
 
 ### 9. Standalone Daemon & UI Server (`main.py`)
 - Opens a long-lived DuckDB connection (`DATABASE_PATH`, default `:memory:`).
@@ -208,7 +210,7 @@ Orchestrates:
 | `SQL_SCRIPT_DIR` | `--sql-script-folder` | `/app/sql` (`csv-db/sql`) | Directory containing custom `.sql` scripts executed after CSV view registration. |
 | `DATABASE_PATH` | `--database-path` | `:memory:` | DuckDB database path (`:memory:` or a `.duckdb` file path). |
 | `REFRESH_INTERVAL_SEC` | `--refresh-interval` | `30` | Polling interval (seconds) for detecting CSV/SQL changes (`0` disables polling). |
-| `RECREATE_TABLES` | `--recreate-tables` / `--no-recreate-tables` | `true` | Whether existing `z_ext_*` / `v_*` views are recreated on refresh. |
+| `RECREATE_TABLES` | `--recreate-tables` / `--no-recreate-tables` | `false` | Force full reload of all `<group>_all` tables on refresh (`false` incrementally syncs new/modified/deleted CSVs). |
 | `DUCKDB_UI_ENABLED` | `--ui` / `--no-ui` | `true` | Enable or disable the embedded DuckDB UI HTTP server. |
 | `DUCKDB_UI_INTERNAL_PORT` | `--ui-port` | `4213` | Internal loopback port used by DuckDB's `ui` extension (`ui_local_port`). |
 | `DUCKDB_UI_PROXY_PORT` | `--ui-proxy-port` | `4214` | Container-wide TCP proxy port forwarding to `localhost:<ui-port>` (`0` disables). |

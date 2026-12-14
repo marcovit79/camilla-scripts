@@ -43,7 +43,7 @@ services:
       - SQL_SCRIPT_DIR=/app/sql
       - "DATABASE_PATH=:memory:"
       - REFRESH_INTERVAL_SEC=30
-      - RECREATE_TABLES=true
+      - RECREATE_TABLES=false
       - DUCKDB_UI_ENABLED=true
       - DUCKDB_UI_INTERNAL_PORT=4213
       - DUCKDB_UI_PROXY_PORT=4214

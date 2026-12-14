@@ -1,4 +1,4 @@
-"""DuckDbInitializer orchestrator for discovering Mexal CSV exports and registering DuckDB views."""
+"""DuckDbInitializer orchestrator for discovering Mexal CSV exports, loading unified in-memory DuckDB group tables, and registering views."""
 
 from __future__ import annotations
 
@@ -24,11 +24,12 @@ from errors import CsvInfoNotSupported, InvalidFileName
 class DuckDbInitializer:
   """
   Main orchestrator and CLI entry point that coordinates recursive CSV discovery,
-  lazy DuckDB `read_csv` view registration (`z_ext_*`, `v_*`, `<group>_all`,
-  `<group>`), and custom SQL script execution in DuckDB.
+  incremental loading into unified sorted DuckDB group tables (`<group>_all`),
+  latest-snapshot view registration (`<group>`), and custom SQL script execution.
   """
 
   ITALY_TIMEZONE = ZoneInfo("Europe/Rome")
+  METADATA_TABLE = "_csv_loaded_files"
 
   def __init__(
     self,
@@ -48,12 +49,12 @@ class DuckDbInitializer:
       ),
     )
     self._databasePath = ":memory:"
-    self._recreateTables = True
+    self._recreateTables = False
     self._csvRepository: CsvRepository | None = None
     self._sqlScriptRepository: SqlScriptRepository | None = None
     self._sqlClient: SqlClient | None = None
     self._transformerFactory: Csv2ViewTransformerFactory | None = None
-    
+
     if csvFolder is not None:
       self._csvFolder = csvFolder
     if sqlScriptFolder is not None:
@@ -84,7 +85,6 @@ class DuckDbInitializer:
   def recreateTables(self) -> bool:
     return self._recreateTables
 
-  
   def _initCsvRepository(self, csvFolder: str) -> None:
     """Instantiates CsvRepository(csvFolder) and assigns it to `self._csvRepository`."""
     self._csvRepository = CsvRepository(csvFolder, recursive=True)
@@ -116,7 +116,7 @@ class DuckDbInitializer:
   def _getRelationType(self, relationName: str) -> str | None:
     """
     Returns 'BASE TABLE' or 'VIEW' if `relationName` exists in the current
-    DuckDB schema, or None if it does not exist.
+    DuckDB catalog and schema, or None if it does not exist.
     """
     rows = self._sqlClient.doSql(
       """
@@ -132,6 +132,28 @@ class DuckDbInitializer:
     if not rows:
       return None
     return str(rows[0].get("table_type") or "")
+
+  def _getTableColumns(self, tableName: str) -> dict[str, str]:
+    """
+    Returns `{lower_col_name: actual_col_name}` for `tableName` in the current
+    DuckDB catalog and schema.
+    """
+    rows = self._sqlClient.doSql(
+      """
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_catalog = current_database()
+        AND table_schema = current_schema()
+        AND lower(table_name) = lower(?)
+      ORDER BY ordinal_position
+      """,
+      [tableName],
+    )
+    return {
+      str(row["column_name"]).lower(): str(row["column_name"])
+      for row in rows
+      if row.get("column_name") is not None
+    }
 
   def _tableExists(self, tableName: str) -> bool:
     """
@@ -160,59 +182,188 @@ class DuckDbInitializer:
       self._sqlClient.doSql(f'DROP TABLE IF EXISTS "{view_name}"')
     self._sqlClient.doSql(f'CREATE OR REPLACE VIEW "{view_name}" AS\n{select_sql}')
 
-  def _createSingleFileTableAndView(self, csvInfo: CsvInfo) -> None:
-    """
-    Obtains a Csv2ViewTransformer from `transformerFactory`, creates the lazy
-    external CSV view `z_ext_<file_id>` via `getSingleFileExternalTableSql()`
-    (skipping recreation if `recreateTables` is False and the view already
-    exists), and creates/replaces the per-file view `v_<file_id>` via
-    `getSingleFileViewSql()`.
-    """
-    transformer = self._transformerFactory.getViewTransformer(csvInfo)
-    ext_view_name = transformer.getSanitizedSingleFileTableName()
-    file_view_name = transformer.getSanitizedSingleFileViewName()
+  @staticmethod
+  def _getFileFingerprint(fullPath: str) -> tuple[int, int] | None:
+    """Returns `(st_size, st_mtime_ns)` for `fullPath`, or None if unavailable."""
+    try:
+      st = os.stat(fullPath)
+      return (st.st_size, st.st_mtime_ns)
+    except OSError:
+      return None
 
-    if not self._recreateTables and self._tableExists(ext_view_name):
-      print(
-        f'External view "{ext_view_name}" already exists; skipping view recreation ...'
+  def _ensureMetadataTable(self) -> None:
+    """
+    Ensures the `_csv_loaded_files` tracking table exists in DuckDB for
+    incremental CSV ingestion and stale file cleanup.
+    """
+    self._sqlClient.doSql(
+      f"""
+      CREATE TABLE IF NOT EXISTS "{self.METADATA_TABLE}" (
+        "file_name" VARCHAR PRIMARY KEY,
+        "group_name" VARCHAR,
+        "full_path" VARCHAR,
+        "file_size" BIGINT,
+        "mtime_ns" BIGINT,
+        "reference_date" VARCHAR,
+        "export_ts" VARCHAR,
+        "loaded_at" TIMESTAMP
       )
-    else:
-      print(f'Creating lazy external view "{ext_view_name}" for \'{csvInfo.fullName}\' ...')
-      self._dropRelationIfExists(ext_view_name)
-      self._sqlClient.doSql(transformer.getSingleFileExternalTableSql())
+      """
+    )
 
-    if not self._recreateTables and self._tableExists(file_view_name):
-      print(f'View "{file_view_name}" already exists; skipping view recreation ...')
-    else:
-      print(f'Creating view "{file_view_name}" for \'{csvInfo.fullName}\' ...')
-      self._execute_view_sql(file_view_name, transformer.getSingleFileViewSql())
-
-  createSingleFileTableAndView = _createSingleFileTableAndView
-
-  def _createUnionAllGroupView(self, csvGroup: CsvGroup, csvFiles: list[CsvInfo]) -> None:
+  def _syncGroupTable(
+    self, csvGroup: CsvGroup, csvFiles: list[CsvInfo]
+  ) -> tuple[int, int, int]:
     """
-    Creates or replaces a unified group view combining all per-file views
-    (`SELECT * FROM "v_<file_id>"`) in `csvFiles` with `UNION ALL BY NAME`,
-    allowing historical queries across all exported snapshots of `csvGroup`.
+    Synchronizes all CSV files belonging to `csvGroup` into the unified physical
+    table `<group>_all`, performing:
+    1. Table creation and dynamic schema evolution (`ADD COLUMN IF NOT EXISTS`).
+    2. Incremental diff against `_csv_loaded_files` (deleting removed files,
+       reloading modified files, inserting new files, skipping unchanged files).
+    3. Zone-map sorting by `csvGroup.getSortColumns()` whenever rows changed.
+
+    Returns `(loaded_count, reused_count, deleted_count)`.
     """
     if not csvFiles:
-      return
+      return (0, 0, 0)
 
-    view_names: list[str] = []
-    for csv_info in csvFiles:
-      transformer = self._transformerFactory.getViewTransformer(csv_info)
-      view_names.append(transformer.getSanitizedSingleFileViewName())
+    group_name = csvGroup.getGroupName()
+    table_name = f"{group_name}_all"
 
-    union_branches = [f'SELECT * FROM "{vname}"' for vname in view_names]
-    union_sql = "\nUNION ALL BY NAME\n".join(union_branches)
-    group_view_name = f"{csvGroup.getGroupName()}_all"
+    discovered_by_name: dict[str, CsvInfo] = {}
+    for info in csvFiles:
+      discovered_by_name[info.fullName] = info
+
+    rel_type = self._getRelationType(table_name)
+    if rel_type == "VIEW":
+      self._sqlClient.doSql(f'DROP VIEW IF EXISTS "{table_name}"')
+      self._sqlClient.doSql(
+        f'DELETE FROM "{self.METADATA_TABLE}" WHERE "group_name" = ?',
+        [group_name],
+      )
+      rel_type = None
+    elif self._recreateTables and rel_type is not None:
+      self._sqlClient.doSql(f'DROP TABLE IF EXISTS "{table_name}"')
+      self._sqlClient.doSql(
+        f'DELETE FROM "{self.METADATA_TABLE}" WHERE "group_name" = ?',
+        [group_name],
+      )
+      rel_type = None
+
+    if rel_type != "BASE TABLE":
+      self._sqlClient.doSql(
+        f'DELETE FROM "{self.METADATA_TABLE}" WHERE "group_name" = ?',
+        [group_name],
+      )
+      first_transformer = self._transformerFactory.getViewTransformer(
+        next(iter(discovered_by_name.values()))
+      )
+      self._sqlClient.doSql(first_transformer.getCreateGroupTableSql())
+
+    existing_cols = self._getTableColumns(table_name)
+    transformers: dict[str, Any] = {}
+    for fname, info in discovered_by_name.items():
+      transformer = self._transformerFactory.getViewTransformer(info)
+      transformers[fname] = transformer
+      for col_name, col_type in transformer.getGroupTableColumns():
+        if col_name.lower() not in existing_cols:
+          self._sqlClient.doSql(
+            f'ALTER TABLE "{table_name}" ADD COLUMN IF NOT EXISTS "{col_name}" {col_type}'
+          )
+          existing_cols[col_name.lower()] = col_name
+
+    loaded_rows = self._sqlClient.doSql(
+      f"""
+      SELECT "file_name", "full_path", "file_size", "mtime_ns"
+      FROM "{self.METADATA_TABLE}"
+      WHERE "group_name" = ?
+      """,
+      [group_name],
+    )
+    loaded_meta = {str(r["file_name"]): r for r in loaded_rows}
+
+    deleted_names = sorted(set(loaded_meta.keys()) - set(discovered_by_name.keys()))
+    deleted_count = 0
+    for fname in deleted_names:
+      print(f'Removing deleted file \'{fname}\' from table "{table_name}" ...')
+      self._sqlClient.doSql(
+        f'DELETE FROM "{table_name}" WHERE "file_name" = ?',
+        [fname],
+      )
+      self._sqlClient.doSql(
+        f'DELETE FROM "{self.METADATA_TABLE}" WHERE "file_name" = ?',
+        [fname],
+      )
+      deleted_count += 1
+
+    loaded_count = 0
+    reused_count = 0
+    for fname in sorted(discovered_by_name.keys()):
+      info = discovered_by_name[fname]
+      fp = self._getFileFingerprint(info.fullPath)
+      prev = loaded_meta.get(fname)
+      is_unchanged = (
+        not self._recreateTables
+        and prev is not None
+        and fp is not None
+        and prev.get("file_size") == fp[0]
+        and prev.get("mtime_ns") == fp[1]
+        and prev.get("full_path") == info.fullPath
+      )
+      if is_unchanged:
+        reused_count += 1
+        continue
+
+      if prev is not None:
+        self._sqlClient.doSql(
+          f'DELETE FROM "{table_name}" WHERE "file_name" = ?',
+          [fname],
+        )
+
+      self._sqlClient.doSql(transformers[fname].getInsertFileSql())
+      file_size = fp[0] if fp is not None else -1
+      mtime_ns = fp[1] if fp is not None else -1
+      self._sqlClient.doSql(
+        f"""
+        INSERT OR REPLACE INTO "{self.METADATA_TABLE}" (
+          "file_name", "group_name", "full_path", "file_size", "mtime_ns",
+          "reference_date", "export_ts", "loaded_at"
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        """,
+        [
+          fname,
+          group_name,
+          info.fullPath,
+          file_size,
+          mtime_ns,
+          info.nameArgs.get("reference_date"),
+          info.nameArgs.get("export_ts"),
+        ],
+      )
+      loaded_count += 1
+
+    if loaded_count > 0 or deleted_count > 0:
+      sort_cols = [
+        existing_cols[c.lower()]
+        for c in csvGroup.getSortColumns()
+        if c.lower() in existing_cols
+      ]
+      if sort_cols:
+        order_clause = ", ".join(f'"{c}"' for c in sort_cols)
+        print(f'Sorting table "{table_name}" by ({order_clause}) ...')
+        self._sqlClient.doSql(
+          f'CREATE OR REPLACE TABLE "{table_name}" AS\n'
+          f'SELECT * FROM "{table_name}"\n'
+          f"ORDER BY {order_clause}"
+        )
 
     print(
-      f'Creating unified view "{group_view_name}" combining {len(view_names)} file view(s) ...'
+      f'Synced table "{table_name}": '
+      f"loaded={loaded_count}, reused={reused_count}, deleted={deleted_count}."
     )
-    self._execute_view_sql(group_view_name, union_sql)
+    return (loaded_count, reused_count, deleted_count)
 
-  createUnionAllGroupView = _createUnionAllGroupView
+  syncGroupTable = _syncGroupTable
 
   def _createMostRecentDataGroupView(
     self, csvGroup: CsvGroup, csvFiles: list[CsvInfo]
@@ -220,8 +371,8 @@ class DuckDbInitializer:
     """
     Selects the CsvInfo in `csvFiles` with the latest `reference_date` and
     `export_ts` extraction timestamp, and creates or replaces a group view named
-    `<csvGroup.getGroupName()>` as an alias (`SELECT * FROM "v_<latest_file_id>"`)
-    for the most recent snapshot.
+    `<csvGroup.getGroupName()>` filtering `<group>_all` to that snapshot's
+    `file_name`.
     """
     if not csvFiles:
       return
@@ -234,17 +385,40 @@ class DuckDbInitializer:
         info.fullName,
       ),
     )
-    transformer = self._transformerFactory.getViewTransformer(latest_csv)
-    latest_view_name = transformer.getSanitizedSingleFileViewName()
     group_view_name = csvGroup.getGroupName()
+    group_table_name = f"{group_view_name}_all"
+    escaped_latest = latest_csv.fullName.replace("'", "''")
 
     print(
-      f'Creating latest-snapshot view "{group_view_name}" -> "{latest_view_name}" '
-      f"('{latest_csv.fullName}') ..."
+      f'Creating latest-snapshot view "{group_view_name}" -> '
+      f'"{group_table_name}" (\'{latest_csv.fullName}\') ...'
     )
-    self._execute_view_sql(group_view_name, f'SELECT * FROM "{latest_view_name}"')
+    self._execute_view_sql(
+      group_view_name,
+      f'SELECT * FROM "{group_table_name}"\nWHERE "file_name" = \'{escaped_latest}\'',
+    )
 
   createMostRecentDataGroupView = _createMostRecentDataGroupView
+
+  def _cleanupRemovedGroups(self, activeGroupNames: set[str]) -> None:
+    """
+    Drops `<group>` view and `<group>_all` table for any previously loaded group
+    that no longer has any CSV files on disk.
+    """
+    rows = self._sqlClient.doSql(
+      f'SELECT DISTINCT "group_name" FROM "{self.METADATA_TABLE}"'
+    )
+    tracked_groups = {
+      str(r["group_name"]) for r in rows if r.get("group_name") is not None
+    }
+    for group_name in sorted(tracked_groups - activeGroupNames):
+      print(f'Dropping removed group "{group_name}" and "{group_name}_all" ...')
+      self._dropRelationIfExists(group_name)
+      self._dropRelationIfExists(f"{group_name}_all")
+      self._sqlClient.doSql(
+        f'DELETE FROM "{self.METADATA_TABLE}" WHERE "group_name" = ?',
+        [group_name],
+      )
 
   def _executeAllSqlScripts(self) -> None:
     """
@@ -291,13 +465,16 @@ class DuckDbInitializer:
   def updateTablesFromFiles(self) -> None:
     """
     Executes the end-to-end initialization workflow:
-    1. Initializes csvRepository, sqlScriptRepository, sqlClient, and transformerFactory.
-    2. Recursively lists all CSV files in csvFolder (skipping `tmp/`) and builds CsvInfo objects.
-    3. Creates per-file lazy external CSV views (`z_ext_*`) and enriched views (`v_*`).
-    4. Groups processed CsvInfo objects by CsvGroup and creates both `_all` union views
-       and latest-snapshot group views.
+    1. Initializes csvRepository, sqlScriptRepository, sqlClient, transformerFactory,
+       and the `_csv_loaded_files` tracking table.
+    2. Recursively discovers and validates all supported CSV files in csvFolder
+       (skipping `tmp/`, hidden dirs, and non-CSV files) grouped by CsvGroup.
+    3. Synchronizes each group's CSV files incrementally into its unified physical
+       table `<group>_all` (with pre-computed `row_number` and zone-map sorting)
+       and creates/replaces its latest-snapshot view `<group>`.
+    4. Cleans up any groups whose CSV files were all removed.
     5. Loads and executes all `.sql` script files in sqlScriptFolder in alphabetical order
-       (when at least one CSV group view was registered).
+       (when at least one CSV group table was registered).
     """
     self._initCsvRepository(self._csvFolder)
     self._initSqlScriptRepository(self._sqlScriptFolder)
@@ -305,6 +482,7 @@ class DuckDbInitializer:
     self._initSqlClient(self._databasePath)
 
     try:
+      self._ensureMetadataTable()
       grouped_files: dict[CsvGroup, list[CsvInfo]] = {}
 
       if not os.path.exists(self._csvFolder):
@@ -317,23 +495,36 @@ class DuckDbInitializer:
           for file_name in csv_filenames:
             try:
               csv_info = self._csvRepository.getCsvInfo(file_name)
-              self._createSingleFileTableAndView(csv_info)
+              # Validate CsvInfo via transformer factory before grouping
+              self._transformerFactory.getViewTransformer(csv_info)
               grouped_files.setdefault(csv_info.groupName, []).append(csv_info)
             except (InvalidFileName, CsvInfoNotSupported) as exc:
               print(f"Skipping file '{file_name}': {exc.message}")
             except Exception as exc:
               print(f"Error processing file '{file_name}': {exc}")
 
+          total_loaded = 0
+          total_reused = 0
+          total_deleted = 0
           for csv_group, csv_files in grouped_files.items():
-            self._createUnionAllGroupView(csv_group, csv_files)
+            loaded, reused, deleted = self._syncGroupTable(csv_group, csv_files)
+            total_loaded += loaded
+            total_reused += reused
+            total_deleted += deleted
             self._createMostRecentDataGroupView(csv_group, csv_files)
 
-          print("All lazy external views and group views initialized successfully.")
+          print(
+            f"All unified group tables and latest views initialized successfully "
+            f"(loaded={total_loaded}, reused={total_reused}, deleted={total_deleted})."
+          )
+
+      active_group_names = {g.getGroupName() for g in grouped_files.keys()}
+      self._cleanupRemovedGroups(active_group_names)
 
       if grouped_files:
         self._executeAllSqlScripts()
       else:
-        print("No supported CSV views were registered; skipping SQL scripts.")
+        print("No supported CSV groups were registered; skipping SQL scripts.")
     finally:
       if self._sqlClient is not None:
         self._sqlClient.close()

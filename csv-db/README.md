@@ -9,11 +9,10 @@
 ## Key Features
 
 - **Automatic Recursive CSV Discovery**: Scans `DOWNLOAD_DIR` (including dated subdirectories such as `2026-12-12/`, while skipping `tmp/` and hidden folders) and automatically detects UTF-8 vs Windows-1252 (`cp1252`) file encoding.
-- **Lazy Zero-Copy DuckDB Views**:
-  - **Per-File External View (`z_ext_<file_id>`)**: Lazy `read_csv(...)` view over each `;`-delimited CSV with all columns typed as `VARCHAR` (preserving leading zeros and Italian number formatting) and safe handling of trailing delimiters.
-  - **Enriched Per-File View (`v_<file_id>`)**: Adds `file_name`, `row_number`, and filename-derived metadata columns (`reference_date`, `export_ts`).
-  - **Unified Historical Group View (`<group>_all`)**: Combines all per-file views in a group via `UNION ALL BY NAME` for cross-snapshot analysis.
-  - **Latest-Snapshot Group View (`<group>`)**: Alias pointing to the most recent snapshot in each group.
+- **Unified In-Memory Group Tables & Latest Views**:
+  - **Unified Historical Group Table (`<group>_all`)**: Loads all `;`-delimited CSV snapshots for each group directly into a single columnar in-memory DuckDB table with pre-computed `file_name`, `row_number`, and filename-derived metadata (`reference_date`, `export_ts`), sorted by the group's primary key columns for tight DuckDB min/max zone maps (preserving leading zeros and Italian number formatting as `VARCHAR`).
+  - **Latest-Snapshot Group View (`<group>`)**: Lightweight view filtering `<group>_all` to the most recent snapshot's `file_name`.
+  - **Incremental Sync (`_csv_loaded_files`)**: Tracks file `(size, mtime_ns)` metadata in DuckDB so workspace refreshes only load new/modified CSVs and remove rows for deleted CSVs.
 - **Custom SQL Views (`sql/`)**: Automatically loads and executes all `.sql` scripts in `SQL_SCRIPT_DIR` in alphabetical order (statements separated by `===` header lines), such as view/column comments in [`sql/000__comment_group_views.sql`](./sql/000__comment_group_views.sql) and `foglio_articoli_no_formule` / `foglio_articoli` from [`sql/001__compute_foglio_articoli.sql`](./sql/001__compute_foglio_articoli.sql).
 - **Live Workspace Refresh**: Polls `DOWNLOAD_DIR` and `SQL_SCRIPT_DIR` every `REFRESH_INTERVAL_SEC` seconds (default `30s`) and automatically refreshes DuckDB views whenever CSV or SQL files are added, modified, or removed.
 - **Built-In DuckDB UI**: Starts DuckDB's embedded web UI (`CALL start_ui_server();`) and bridges it across the internal Docker network via a lightweight TCP proxy (`0.0.0.0:4214 -> localhost:4213`), making it accessible from the host through the `front-end` Nginx reverse proxy at `http://duckdb.localhost:8080/` without publishing any extra host port.
@@ -42,7 +41,7 @@ csv-db/
     ├── CsvGroup.py                            # Mexal CSV filename classification & metadata parser
     ├── CsvInfo.py                             # Immutable metadata value object for a discovered CSV
     ├── Csv2ViewTransformerFactory.py          # Validates CsvInfo and creates Csv2ViewTransformer instances
-    ├── Csv2ViewTransformer.py                 # Identifier sanitizer and DuckDB DDL generator (z_ext_*, v_*)
+    ├── Csv2ViewTransformer.py                 # Identifier sanitizer and DuckDB group-table DDL/INSERT generator (<group>_all)
     ├── SqlScriptRepository.py                 # Discovers and splits ===-delimited .sql script files
     ├── SqlStatement.py                        # Immutable parsed SQL statement value object
     └── errors.py                              # Domain exceptions (InvalidFileName, CsvInfoNotSupported)
@@ -151,9 +150,9 @@ All options can be configured via environment variables (used by [`docker-compos
 | :--- | :--- | :--- | :--- |
 | `DOWNLOAD_DIR` | `--csv-folder` | `/app/downloaded` | Directory scanned recursively for `.csv` exports (mounted from `downloaded_files`). |
 | `SQL_SCRIPT_DIR` | `--sql-script-folder` | `/app/sql` (`csv-db/sql`) | Directory containing `===`-delimited `.sql` scripts executed in alphabetical order. |
-| `DATABASE_PATH` | `--database-path` | `:memory:` | DuckDB database file path (or `:memory:` for an in-memory catalog of lazy CSV views). |
+| `DATABASE_PATH` | `--database-path` | `:memory:` | DuckDB database file path (or `:memory:` for in-memory materialized CSV tables and views). |
 | `REFRESH_INTERVAL_SEC` | `--refresh-interval` | `30` | Seconds between workspace change checks (`0` disables periodic polling). |
-| `RECREATE_TABLES` | `--recreate-tables` / `--no-recreate-tables` | `true` | Recreate existing `z_ext_*` / `v_*` views on each refresh. |
+| `RECREATE_TABLES` | `--recreate-tables` / `--no-recreate-tables` | `false` | Force full reload of all `<group>_all` tables on each refresh (`false` incrementally syncs new/modified/deleted CSVs). |
 | `DUCKDB_UI_ENABLED` | `--ui` / `--no-ui` | `true` | Enable or disable the embedded DuckDB UI HTTP server. |
 | `DUCKDB_UI_INTERNAL_PORT` | `--ui-port` | `4213` | Internal loopback port used by DuckDB's `ui` extension (`ui_local_port`). |
 | `DUCKDB_UI_PROXY_PORT` | `--ui-proxy-port` | `4214` | Container-wide TCP proxy port forwarding to `localhost:<ui-port>` (`0` disables proxy). |
