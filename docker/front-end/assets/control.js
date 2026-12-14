@@ -32,6 +32,7 @@ const closeVncBtn = document.getElementById("close-vnc-btn");
 const vncSection = document.getElementById("vnc-section");
 const vncFrame = document.getElementById("vnc-frame");
 const duckdbLink = document.getElementById("duckdb-link");
+const dashLink = document.getElementById("dash-link");
 
 const MAX_LOG_ENTRIES = 600;
 let ws = null;
@@ -41,13 +42,14 @@ let feedbackTimer = null;
 let logEntries = [];
 let currentRunningJob = null;
 
-// Initialize date pickers to today & DuckDB UI link
+// Initialize date pickers to today & DuckDB UI / Dash links
 const todayIso = new Date().toISOString().slice(0, 10);
 invDateInput.value = todayIso;
 batchFromDate.value = todayIso;
 batchToDate.value = todayIso;
 const currentPort = window.location.port ? `:${window.location.port}` : "";
 duckdbLink.href = `${window.location.protocol}//duckdb.localhost${currentPort}/`;
+dashLink.href = `${window.location.protocol}//dash.localhost${currentPort}/?api=http`;
 
 function buildDateRange(fromStr, toStr, stepDays) {
   const isoPattern = /^(\d{4})-(\d{2})-(\d{2})$/;

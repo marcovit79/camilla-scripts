@@ -1,6 +1,6 @@
 # mex-puppet (`mex-puppet/`)
 
-**mex-puppet** is the Python browser automation, Optical Character Recognition (OCR), and FastAPI WebSocket/REST control server for automating data extraction from **Passepartout Mexal / Passgo** (`https://passgo.cloud`). It drives **Firefox ESR** via **Selenium WebDriver** inside a virtual X11 desktop and is controlled from the `front-end` browser Control Panel (`/control.html`).
+**mex-puppet** is the Python browser automation, Optical Character Recognition (OCR), and FastAPI WebSocket/REST control server for automating data extraction from **Passepartout Mexal / Passgo** (`https://passgo.cloud`). It drives **Firefox ESR** via **Selenium WebDriver** inside a virtual X11 desktop and is controlled from the `front-end` browser Control Panel (`http://localhost:8080/`).
 
 > **Class Diagram & Architecture**: For a complete UML class diagram and layered relationship breakdown, see **[`design.md`](./design.md)**.
 

@@ -14,7 +14,7 @@ Enable or disable the `analytic` profile via `COMPOSE_PROFILES=analytic` (or `CO
 
 | Image / Service | Host Port | Container Port | Internal Daemon(s) | Protocol / Endpoint | Purpose |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`front-end`** | `8080` | `6080` | `nginx` | `http://localhost:8080/`, `/control.html` | Landing dashboard (`index.html`) & Web Control Panel (`control.html`) |
+| **`front-end`** | `8080` | `6080` | `nginx` | `http://localhost:8080/` | Web Control Panel (`index.html`) |
 | **`front-end`** -> **`mex-puppet`** | `8080` | `6080` -> `mex-puppet:8000` | `nginx` -> `uvicorn` (`main.py`) | `http://localhost:8080/api/*`, `ws://localhost:8080/ws` | Health/queue REST API and WebSocket command/log channel |
 | **`front-end`** -> **`mex-puppet`** | `8080` | `6080` -> `mex-puppet:6081` -> `localhost:5900` | `nginx` -> `websockify` (`novnc`) -> `x11vnc` -> `Xvfb :0` | `http://localhost:8080/vnc.html` (HTTP + WebSocket) | Interactive **noVNC** remote desktop (`1920x1080x24` Fluxbox session) |
 | **`front-end`** | `8080` | `6080` | `nginx` (`http_dav_ext`) | `http://localhost:8080/webdav/` (`dav://localhost:8080/webdav/`) | **WebDAV & HTTP Autoindex** for exported files in `/app/downloaded/` |
@@ -32,14 +32,14 @@ Enable or disable the `analytic` profile via `COMPOSE_PROFILES=analytic` (or `CO
 - **`Dockerfile`**: Built on `debian:bookworm-slim`. Installs `nginx` and `libnginx-mod-http-dav-ext`, creates `appuser` (UID/GID `1000` matching `mex-puppet` and `csv-db`), copies the Nginx configuration and dashboard, and launches `/app/start_nginx.sh`.
 - **`start_nginx.sh`**: Detects the container's DNS resolver from `/etc/resolv.conf`, writes `/tmp/nginx_resolver.conf`, and `exec`s Nginx so request-time DNS resolution works across both Docker Compose (`127.0.0.11`) and Podman Compose without failing when `csv-db` is disabled.
 - **`nginx.conf`**: Configures port `6080` as a single unified entrypoint for the dashboard, WebDAV shares, noVNC WebSocket reverse proxy (`mex-puppet:6081`), `duckdb.localhost` proxy (`csv-db:4214`), and `dash.localhost` proxy (`csv-db:4200`).
-- **`index.html` & `control.html` & `assets/`**: Dark-themed landing page (`/`) and browser Control Panel (`/control.html`) for sending WebSocket commands, managing the FIFO queue, changing `download_dir`, streaming live logs, and viewing embedded noVNC.
+- **`index.html` & `assets/`**: Dark-themed browser Control Panel (`/`) for sending WebSocket commands, managing the FIFO queue, changing `download_dir`, streaming live logs, viewing embedded noVNC, and opening noVNC, WebDAV, WebDAV Tmp, DuckDB UI, and Dash in new tabs.
 
 ### Nginx Routing & Exposed Endpoints on Port `6080` (Host Port `8080`)
 
 All external traffic enters `front-end` on container port `6080` (mapped to `127.0.0.1:8080`):
 
-1. **`GET /`, `GET /index.html`, `GET /control.html`, `/assets/` — Web Dashboard & Control Panel**
-   - Serves the landing page and static Control Panel assets directly from `/app`.
+1. **`GET /`, `GET /index.html`, `/assets/` — Web Control Panel**
+   - Serves the Control Panel and static assets directly from `/app` (`/control.html` redirects `301` to `/`).
 2. **`/api/` and `/ws` — `mex-puppet` Control API & WebSocket Proxy**
    - Dynamically resolves `mex-puppet:8000` for health/queue REST endpoints (`/api/health`, `/api/queue*`, `/api/logs`) and upgrades `/ws` for bidirectional WebSocket command execution and live log streaming.
 2. **`/webdav/` — Exported Archives WebDAV Share**

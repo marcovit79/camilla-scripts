@@ -11,7 +11,7 @@ Exported data files (inventory reports and CSV archives) are automatically expos
 ## Key Features
 
 - **Visual Desktop Environment & Web Control Panel (`front-end` Nginx + WebSocket)**:
-  Runs a virtual X11 display (`Xvfb` at `1920x1080x24`), `Fluxbox` window manager, `x11vnc`, `noVNC`, and an auto-started **FastAPI + Uvicorn** WebSocket/REST control server inside `mex-puppet` (with Firefox launched eagerly on `DISPLAY=:0`). A dedicated `front-end` **Nginx** container serves the browser Control Panel (`/control.html`) — featuring one-click commands, FIFO queue management, `download_dir` controls, real-time log streaming, and an embedded noVNC viewer — and is the **only** container publishing a port (`127.0.0.1:8080`) to the host.
+  Runs a virtual X11 display (`Xvfb` at `1920x1080x24`), `Fluxbox` window manager, `x11vnc`, `noVNC`, and an auto-started **FastAPI + Uvicorn** WebSocket/REST control server inside `mex-puppet` (with Firefox launched eagerly on `DISPLAY=:0`). A dedicated `front-end` **Nginx** container serves the browser Control Panel (`/`) — featuring one-click commands, FIFO queue management, `download_dir` controls, real-time log streaming, and an embedded noVNC viewer — and is the **only** container publishing a port (`127.0.0.1:8080`) to the host.
 - **Canvas Screenshot, OCR & Live SVG Highlighting Pipeline**:
   - Captures `<canvas>` screenshots directly via Selenium (`CanvasWrapper`).
   - Preprocesses images using OpenCV (grayscale conversion, `2x` bicubic upscaling, and Otsu binarization) for high OCR accuracy (`OcrWrapper`).
@@ -55,8 +55,7 @@ camilla-scripts/
 │   │   ├── Dockerfile                            # Debian slim + Nginx + libnginx-mod-http-dav-ext
 │   │   ├── start_nginx.sh                        # Configures dynamic DNS resolver and launches Nginx
 │   │   ├── nginx.conf                            # Reverse proxy for dashboard, control UI, /api, /ws, noVNC, WebDAV & DuckDB UI
-│   │   ├── index.html                            # Web dashboard linking to Control Panel, noVNC, WebDAV & DuckDB UI
-│   │   ├── control.html                          # Browser Control Panel (commands, queue, logs, embedded noVNC)
+│   │   ├── index.html                            # Browser Control Panel (commands, queue, logs, embedded noVNC, quick links)
 │   │   └── assets/                               # Control Panel CSS and vanilla JS WebSocket/REST client
 │   ├── mex-puppet/
 │   │   ├── Dockerfile                            # Python 3.14, Firefox ESR, Geckodriver, VNC, Tesseract, FastAPI/Uvicorn
@@ -104,7 +103,7 @@ camilla-scripts/
 ```mermaid
 flowchart LR
     subgraph Host["Host Machine"]
-        Browser["Web Browser<br/>http://localhost:8080<br/>http://localhost:8080/control.html<br/>http://duckdb.localhost:8080"]
+        Browser["Web Browser<br/>http://localhost:8080<br/>http://duckdb.localhost:8080<br/>http://dash.localhost:8080"]
         Rclone["build_and_run.sh<br/>(rclone WebDAV sync)"]
         HostDownloads["./downloads/"]
     end
@@ -204,8 +203,7 @@ Once the containers are running, all host traffic enters through `front-end` on 
 
 | Service | URL / Endpoint | Description |
 | :--- | :--- | :--- |
-| **mex-puppet Dashboard** | `http://localhost:8080/` | Landing page with links to the Control Panel, noVNC, WebDAV, and DuckDB UI |
-| **Web Control Panel** | `http://localhost:8080/control.html` | Browser UI to trigger commands via WebSocket, manage the FIFO queue, set `download_dir`, watch live logs, and toggle embedded noVNC |
+| **Web Control Panel** | `http://localhost:8080/` | Browser UI to trigger commands via WebSocket, manage the FIFO queue, set `download_dir`, watch live logs, toggle embedded noVNC, and open WebDAV / DuckDB UI / Dash |
 | **WebSocket Command Channel** | `ws://localhost:8080/ws` | Bidirectional JSON command submission + live log & queue event stream |
 | **Health & Queue REST API** | `http://localhost:8080/api/health`, `/api/queue` | `GET /api/health`, `GET /api/queue`, `GET /api/queue/{id}`, `DELETE /api/queue/{id}`, `DELETE /api/queue`, `GET /api/logs` |
 | **noVNC Remote Desktop** | `http://localhost:8080/vnc.html?autoconnect=true` | Interactive browser view of the Fluxbox X11 desktop (`1920x1080`) |
@@ -218,7 +216,7 @@ Once the containers are running, all host traffic enters through `front-end` on 
 
 ### 4. Use the Web Control Panel
 
-`mex-puppet` automatically launches **Firefox ESR** and the **FastAPI WebSocket/REST server** on startup via `supervisord`. Open **`http://localhost:8080/control.html`**:
+`mex-puppet` automatically launches **Firefox ESR** and the **FastAPI WebSocket/REST server** on startup via `supervisord`. Open **`http://localhost:8080/`**:
 
 1. Click **Show Embedded noVNC** (or open `/vnc.html?autoconnect=true` in another tab) to see Firefox.
 2. Click **Open** in the Control Panel:

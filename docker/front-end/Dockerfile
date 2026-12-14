@@ -20,7 +20,6 @@ USER appuser
 COPY docker/front-end/nginx.conf .
 COPY docker/front-end/start_nginx.sh .
 COPY docker/front-end/index.html .
-COPY docker/front-end/control.html .
 COPY docker/front-end/assets/ ./assets
 
 EXPOSE 6080

@@ -3,121 +3,193 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>mex-puppet Dashboard</title>
-  <style>
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background-color: #1e1e2e;
-      color: #cdd6f4;
-      margin: 0;
-      padding: 40px 20px;
-      display: flex;
-      justify-content: center;
-    }
-    .container {
-      max-width: 600px;
-      width: 100%;
-      background: #313244;
-      border-radius: 10px;
-      padding: 28px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-    }
-    h1 {
-      margin-top: 0;
-      font-size: 1.6rem;
-      border-bottom: 1px solid #45475a;
-      padding-bottom: 12px;
-    }
-    .links {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      margin-top: 20px;
-    }
-    a.card {
-      display: block;
-      text-decoration: none;
-      background: #45475a;
-      color: #cdd6f4;
-      padding: 16px 20px;
-      border-radius: 8px;
-      transition: background 0.15s ease;
-    }
-    a.card:hover {
-      background: #585b70;
-    }
-    .card-title {
-      font-weight: 600;
-      font-size: 1.1rem;
-      color: #89b4fa;
-      margin-bottom: 4px;
-    }
-    .card-desc {
-      font-size: 0.9rem;
-      color: #bac2de;
-    }
-    .hint {
-      margin-top: 24px;
-      font-size: 0.85rem;
-      color: #a6adc8;
-      background: #181825;
-      padding: 12px 16px;
-      border-radius: 6px;
-    }
-    code {
-      color: #a6e3a1;
-      font-family: monospace;
-    }
-  </style>
+  <title>mex-puppet Control Panel</title>
+  <link rel="stylesheet" href="/assets/control.css">
 </head>
 <body>
-  <div class="container">
-    <h1>mex-puppet</h1>
-    <div class="links">
-      <a class="card" href="/control.html">
-        <div class="card-title">Control Panel — Commands, Queue &amp; Live Logs</div>
-        <div class="card-desc">Trigger Mexal automations, manage the FIFO queue, set download folder, and stream logs (/control.html)</div>
-      </a>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand" href="/">mex-puppet</a>
+      <span class="subtitle">Control Panel</span>
+      <span id="ws-badge" class="pill pill-warn">WS: Connecting...</span>
+      <span id="health-badge" class="pill pill-muted">Health: Checking...</span>
+    </div>
+    <nav class="topbar-links">
+      <a href="/vnc.html?autoconnect=true" target="_blank" rel="noopener">noVNC</a>
+      <a href="/webdav/" target="_blank" rel="noopener">WebDAV</a>
+      <a href="/webdav/tmp/" target="_blank" rel="noopener">WebDAV Tmp</a>
+      <a id="duckdb-link" href="http://duckdb.localhost:8080/" target="_blank" rel="noopener">DuckDB UI</a>
+      <a id="dash-link" href="http://dash.localhost:8080/?api=http" target="_blank" rel="noopener">Dash</a>
+      <button id="toggle-vnc-btn" class="btn btn-secondary btn-sm" type="button">Show Embedded noVNC</button>
+    </nav>
+  </header>
 
-      <a class="card" href="/vnc.html?autoconnect=true">
-        <div class="card-title">noVNC Remote Desktop</div>
-        <div class="card-desc">Open the interactive VNC session in the browser (/vnc.html)</div>
-      </a>
+  <main class="layout">
+    <section class="card dir-bar">
+      <div class="dir-meta">
+        <span class="label">Base Dir:</span>
+        <code id="base-dir-text">—</code>
+        <span class="label">Active Subdir:</span>
+        <code id="active-subdir-text">—</code>
+        <span class="label">Retry Attempts:</span>
+        <code id="retry-attempts-text">1</code>
+      </div>
+      <div class="dir-forms">
+        <form id="subdir-form" class="dir-form">
+          <input
+            id="subdir-input"
+            type="text"
+            placeholder="e.g. 2026-12-13 or batch/weekly"
+            autocomplete="off"
+            required
+          >
+          <button class="btn btn-primary btn-sm" type="submit">Set Folder</button>
+          <button id="reset-dir-btn" class="btn btn-secondary btn-sm" type="button">Reset Today</button>
+        </form>
+        <form id="retry-form" class="retry-form">
+          <label class="inline-field">
+            <span>Retry attempts</span>
+            <input
+              id="retry-attempts-input"
+              type="number"
+              min="1"
+              step="1"
+              value="1"
+              required
+            >
+          </label>
+          <button class="btn btn-primary btn-sm" type="submit">Set Retries</button>
+        </form>
+      </div>
+      <div id="feedback-banner" class="feedback hidden"></div>
+    </section>
 
-      <a class="card" href="/webdav/">
-        <div class="card-title">WebDAV — Downloaded Files</div>
-        <div class="card-desc">Browse exported files in /app/downloaded (/webdav/)</div>
-      </a>
+    <section id="vnc-section" class="card vnc-card hidden">
+      <div class="card-header">
+        <h2>Live Desktop (noVNC)</h2>
+        <button id="close-vnc-btn" class="btn btn-secondary btn-sm" type="button">Hide</button>
+      </div>
+      <iframe id="vnc-frame" title="mex-puppet noVNC" class="vnc-frame"></iframe>
+    </section>
 
-      <a class="card" href="/webdav/tmp/">
-        <div class="card-title">WebDAV — Temp &amp; OCR Screenshots</div>
-        <div class="card-desc">Browse debug screenshots and CSVs in /tmp/mex-puppet (/webdav/tmp/)</div>
-      </a>
+    <div class="grid">
+      <section class="card controls-card">
+        <div class="card-header">
+          <h2>Commands</h2>
+          <span class="hint-text">Queued automatically when busy</span>
+        </div>
 
-      <a class="card" id="duckdb-ui-link" href="http://duckdb.localhost:8080/" target="_blank" rel="noopener">
-        <div class="card-title">DuckDB UI — Local SQL Analytics</div>
-        <div class="card-desc">Explore Mexal CSV views and run DuckDB SQL queries (duckdb.localhost)</div>
-      </a>
+        <div class="cmd-group">
+          <h3>Session</h3>
+          <div class="btn-row">
+            <button class="btn btn-secondary" type="button" data-cmd="reopen_browser">Reopen Browser</button>
+            <button class="btn btn-primary" type="button" data-cmd="open_login">Open</button>
+            <button class="btn btn-success" type="button" data-cmd="login">Login</button>
+            <button class="btn btn-danger" type="button" data-cmd="logout">Logout</button>
+          </div>
+        </div>
 
-      <a class="card" id="dash-ui-link" href="http://dash.localhost:8080/?api=http" target="_blank" rel="noopener">
-        <div class="card-title">Dash — Interactive Data Canvas &amp; Dashboards</div>
-        <div class="card-desc">Visual SQL workbench, charts, and dashboards powered by DuckDB (dash.localhost)</div>
-      </a>
+        <div class="cmd-group">
+          <h3>Inventory Export</h3>
+          <div class="btn-row">
+            <label class="inline-field">
+              <span>Data rif.</span>
+              <input id="inv-date-input" type="date">
+            </label>
+            <button id="export-inv-btn" class="btn btn-primary" type="button">Esporta Inventario</button>
+          </div>
+        </div>
+
+        <div class="cmd-group">
+          <h3>CSV Archives</h3>
+          <div class="btn-row">
+            <button class="btn btn-secondary" type="button" data-cmd="export_archivi_articoli">Articoli</button>
+            <button class="btn btn-secondary" type="button" data-cmd="export_archivi_alias">Alias</button>
+            <button class="btn btn-secondary" type="button" data-cmd="export_archivi_fornitori">Fornitori</button>
+            <button class="btn btn-secondary" type="button" data-cmd="export_articles_nature">Nature Art.</button>
+            <button class="btn btn-secondary" type="button" data-cmd="export_articles_categories">Cat. Art.</button>
+          </div>
+        </div>
+
+        <div class="cmd-group">
+          <h3>Reports &amp; Delivery</h3>
+          <div class="btn-row">
+            <button class="btn btn-accent" type="button" data-cmd="generate_xlsx_files">Weekly XLSX</button>
+            <button class="btn btn-accent" type="button" data-cmd="send_reports">Send Telegram</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card queue-card">
+        <div class="card-header">
+          <h2>Command Queue</h2>
+          <div class="header-actions">
+            <button id="refresh-queue-btn" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+            <button id="clear-queue-btn" class="btn btn-danger btn-sm" type="button">Clear Pending</button>
+          </div>
+        </div>
+
+        <div class="queue-section">
+          <h3>Running</h3>
+          <div id="running-job" class="empty-state">Idle — no command running</div>
+        </div>
+
+        <div class="queue-section">
+          <h3>Pending (<span id="pending-count">0</span>)</h3>
+          <ul id="pending-list" class="job-list"></ul>
+        </div>
+
+        <details class="queue-section" open>
+          <summary><h3>History (<span id="history-count">0</span>)</h3></summary>
+          <ul id="history-list" class="job-list"></ul>
+        </details>
+      </section>
     </div>
 
-    <div class="hint">
-      <strong>Xubuntu / Thunar WebDAV URL:</strong><br>
-      <code id="dav-url">dav://localhost:8080/webdav/</code>
-    </div>
-  </div>
-  <script>
-    document.getElementById("dav-url").textContent =
-      "dav://" + window.location.host + "/webdav/";
-    const duckdbPort = window.location.port ? ":" + window.location.port : "";
-    document.getElementById("duckdb-ui-link").href =
-      window.location.protocol + "//duckdb.localhost" + duckdbPort + "/";
-    document.getElementById("dash-ui-link").href =
-      window.location.protocol + "//dash.localhost" + duckdbPort + "/?api=http";
-  </script>
+    <section class="card batch-card">
+      <div class="card-header">
+        <h2>Batch Inventory Export</h2>
+        <span class="hint-text">Generate and enqueue <code>export_inventario</code> commands across a date range (inclusive)</span>
+      </div>
+      <form id="batch-inv-form" class="batch-form">
+        <label class="inline-field">
+          <span>From</span>
+          <input id="batch-from-date" type="date" required>
+        </label>
+        <label class="inline-field">
+          <span>To</span>
+          <input id="batch-to-date" type="date" required>
+        </label>
+        <label class="inline-field">
+          <span>Step (days)</span>
+          <input id="batch-step-days" type="number" min="1" step="1" value="1" required>
+        </label>
+        <button id="batch-enqueue-btn" class="btn btn-primary" type="submit">Enqueue Inventory Batch</button>
+      </form>
+      <div id="batch-preview" class="batch-preview"></div>
+    </section>
+
+    <section class="card logs-card">
+      <div class="card-header">
+        <h2>Live Logs</h2>
+        <div class="header-actions">
+          <div class="level-filters">
+            <label><input type="checkbox" class="lvl-filter" value="debug" checked> DEBUG</label>
+            <label><input type="checkbox" class="lvl-filter" value="info" checked> INFO</label>
+            <label><input type="checkbox" class="lvl-filter" value="warn" checked> WARN</label>
+            <label><input type="checkbox" class="lvl-filter" value="error" checked> ERROR</label>
+            <label><input type="checkbox" class="lvl-filter" value="fatal" checked> FATAL</label>
+          </div>
+          <label class="autoscroll-toggle">
+            <input id="autoscroll-checkbox" type="checkbox" checked> Auto-scroll
+          </label>
+          <button id="clear-logs-btn" class="btn btn-secondary btn-sm" type="button">Clear View</button>
+        </div>
+      </div>
+      <div id="log-console" class="log-console" role="log" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <script type="module" src="/assets/control.js"></script>
 </body>
 </html>
