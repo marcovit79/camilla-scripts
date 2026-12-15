@@ -26,6 +26,7 @@ from utils.RtfArticlesNatureParser import RtfArticlesNatureParser
 from utils.RtfArticlesCategoriesParser import RtfArticlesCategoriesParser
 from utils.Logger import Logger
 from utils.TelegramBoot import TelegramBoot
+from utils.TmpDirCleaner import TmpDirCleaner
 from generators.ArticlesGenerator import ArticlesGenerator
 from generators.CreateArticles import CreateArticles
 
@@ -466,3 +467,11 @@ class MexalPuppet:
       self.logger.info("Message sent successfully via Telegram.")
     except Exception as e:
       self._handle_error(e)
+
+  def clean_tmp_dir(self, target_dir=None):
+    try:
+      cleaner = TmpDirCleaner(logger=self.logger)
+      return cleaner.clean_tmp_dir(target_dir=target_dir)
+    except Exception as e:
+      self._handle_error(e)
+      return None

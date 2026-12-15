@@ -7,9 +7,10 @@ from datetime import datetime
 import re
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from control.models import JobStatus
+from utils.TmpDirCleaner import TmpDirCleaner
 
 
 SUPPORTED_DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%Y%m%d")
@@ -149,6 +150,17 @@ class ClearQueueOnErrorParams(BaseModel):
     if not isinstance(value, int):
       raise ValueError("count must be an integer.")
     return value
+
+
+class ClearTmpDirParams(BaseModel):
+  model_config = ConfigDict(extra="forbid")
+  target_dir: str | None = None
+
+  @model_validator(mode="after")
+  def validate_tmp_dir_child(self) -> ClearTmpDirParams:
+    cleaner = TmpDirCleaner()
+    self.target_dir = cleaner.validate_target_dir(self.target_dir)
+    return self
 
 
 class Command(ABC):
@@ -488,6 +500,20 @@ class ClearQueueOnErrorCommand(Command):
       }
 
 
+class ClearTmpDirCommand(Command):
+  name = "clear_tmp_dir"
+  params_model = ClearTmpDirParams
+  retryable = False
+
+  def execute(self, puppet: Any, params: BaseModel) -> dict[str, Any]:
+    assert isinstance(params, ClearTmpDirParams)
+    summary = puppet.clean_tmp_dir(target_dir=params.target_dir)
+    return {
+      "action": self.name,
+      **(summary or {}),
+    }
+
+
 class CommandRegistry:
   """Registry mapping command names to concrete Command instances."""
 
@@ -545,6 +571,7 @@ def build_default_registry() -> CommandRegistry:
     ResetDownloadDirCommand(),
     SetRetryAttemptsCommand(),
     ClearQueueOnErrorCommand(),
+    ClearTmpDirCommand(),
   ):
     registry.register(command)
   return registry

@@ -436,6 +436,12 @@ function handleServerMessage(msg) {
         } else {
           showFeedback("Error guard skipped: last executed command did not fail.");
         }
+      } else if (msg.event === "completed" && msg.job && msg.job.cmd === "clear_tmp_dir") {
+        const res = msg.job.result || {};
+        const files = res.deleted_files ?? 0;
+        const dirs = res.deleted_dirs ?? 0;
+        const mb = ((res.deleted_bytes ?? 0) / (1024 * 1024)).toFixed(2);
+        showFeedback(`Cleared tmp folder: removed ${files} file(s), ${dirs} dir(s) (${mb} MB).`);
       }
       break;
     default:
