@@ -36,6 +36,7 @@ from control.queue_manager import (
   JobNotCancellableError,
   JobNotFoundError,
 )
+from control.reloader import is_develop_mode
 from control.ws_hub import WebSocketHub
 from utils.Logger import Logger
 
@@ -90,12 +91,18 @@ def create_app(
     started_monotonic = time.monotonic()
 
     logger.info("Starting mex-puppet WebSocket & REST control server ...")
+    dev_reload = is_develop_mode()
+    if dev_reload:
+      logger.info(
+        "DEVELOP mode enabled: MexalPupet, pages, and utils will be reloaded before each command."
+      )
     puppet = factory(logger)
     queue_manager = CommandQueueManager(
       puppet=puppet,
       registry=registry,
       ws_hub=ws_hub,
       history_size=history_size,
+      dev_reload=dev_reload,
     )
     prompter.set_current_job_id_provider(lambda: queue_manager.current_job_id)
     queue_manager.start()

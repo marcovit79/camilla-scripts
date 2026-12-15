@@ -4,7 +4,7 @@
 
 Because the Mexal web client renders its application workspace inside HTML5 `<canvas>` elements rather than standard DOM nodes, traditional Selenium selectors cannot directly inspect or click internal UI controls after authentication. **mex-puppet** solves this by combining **Selenium WebDriver** with **OpenCV** and **Tesseract OCR** (configured for Italian) to capture canvas frames, reconstruct text hierarchies, overlay real-time SVG visual highlights, and calculate exact pixel coordinates for mouse and keyboard automation.
 
-Exported data files (inventory reports and CSV archives) are automatically exposed over **WebDAV**, synced to the host filesystem via **rclone**, and loaded into in-memory tables and SQL views by the optional **`csv-db`** (**DuckDB**) analytics container with embedded **DuckDB UI** and **Dash** web interfaces.
+Exported data files (inventory reports and CSV archives) are automatically exposed over **WebDAV**, optionally synced to the host filesystem via **rclone** (`WEBDAV_SYNC=true`, disabled by default), and loaded into in-memory tables and SQL views by the optional **`csv-db`** (**DuckDB**) analytics container with embedded **DuckDB UI** and **Dash** web interfaces.
 
 ---
 
@@ -25,8 +25,8 @@ Exported data files (inventory reports and CSV archives) are automatically expos
   - **Article Natures & Categories (`Nature Art.`, `Cat. Art.`)**: Exports and converts RTF lookup tables (`articles_natures_*.csv`, `articles_categories_*.csv`).
 - **Zero-Config DuckDB Analytics & UI (`csv-db`, `analytic` profile)**:
   Recursively scans exported `.csv` files in the shared `downloaded_files` volume, incrementally loads them into unified zone-map-sorted in-memory DuckDB tables (`*_all` with pre-computed `file_name`, `row_number`, and filename metadata), and registers latest-snapshot alias views (`inventory`, `articles_1_anag`, `articles_5_prices`, `alias_articles`, `suppliers`, `articles_natures`, `articles_categories`) plus custom views from `csv-db/sql/*.sql` (such as `foglio_articoli` and `inventory_description_changes`), exposed via `front-end` at `http://duckdb.localhost:8080/` and `http://dash.localhost:8080/`.
-- **WebDAV File Sharing & Host Sync**:
-  Exposes downloaded archives (`/webdav/`) and OCR debug artifacts (`/webdav/tmp/`) over HTTP/WebDAV, with automatic background synchronization to `./downloads` on the host via `build_and_run.sh`.
+- **WebDAV File Sharing & Optional Host Sync**:
+  Exposes downloaded archives (`/webdav/`) and OCR debug artifacts (`/webdav/tmp/`) over HTTP/WebDAV, with optional background synchronization to `./downloads` on the host via `build_and_run.sh` when `WEBDAV_SYNC=true` is set in `.env` (disabled by default).
 
 ---
 
@@ -45,9 +45,9 @@ Exported data files (inventory reports and CSV archives) are automatically expos
 camilla-scripts/
 ├── README.md                                     # Main project documentation
 ├── docker-compose.yml                            # Multi-container definition (front-end + mex-puppet + optional csv-db)
-├── build_and_run.sh                              # Build, launch, and background rclone WebDAV sync script
+├── build_and_run.sh                              # Build, launch, and optional background rclone WebDAV sync script
 ├── env.template                                  # Environment variables template (copy to .env)
-├── downloads/                                    # Host folder synced from container WebDAV (/webdav/)
+├── downloads/                                    # Host folder synced from container WebDAV (/webdav/) when WEBDAV_SYNC=true
 │   └── tmp/                                      # Synced temporary canvas PNG screenshots and OCR CSVs
 ├── docker/
 │   ├── README.md                                 # Documentation of Docker images and exposed services
@@ -104,7 +104,7 @@ camilla-scripts/
 flowchart LR
     subgraph Host["Host Machine"]
         Browser["Web Browser<br/>http://localhost:8080<br/>http://duckdb.localhost:8080<br/>http://dash.localhost:8080"]
-        Rclone["build_and_run.sh<br/>(rclone WebDAV sync)"]
+        Rclone["build_and_run.sh<br/>(optional rclone WebDAV sync)"]
         HostDownloads["./downloads/"]
     end
 
@@ -138,7 +138,7 @@ flowchart LR
     App -->|Runs Firefox on DISPLAY :0| NoVNC
     App -->|Saves CSV / RTF| SharedVol
     App -->|Saves Debug PNG / CSV| TmpVol
-    Rclone -->|Polls /webdav/ every 5s| Nginx
+    Rclone -.->|Polls /webdav/ every 5s<br/>when WEBDAV_SYNC=true| Nginx
     Rclone --> HostDownloads
     SharedVol -->|Mounted R/W| CsvDb
     DuckDbDaemon -->|Registers Lazy Views| DuckDbUI
@@ -150,7 +150,7 @@ flowchart LR
 ## Prerequisites
 
 - **Docker** (with `docker compose`) or **Podman** (with `podman-compose`).
-- **rclone** *(optional, used by `build_and_run.sh` to automatically mirror exported files from WebDAV to `./downloads` on the host)*.
+- **rclone** *(optional, only required when `WEBDAV_SYNC=true` is enabled in `.env` so `build_and_run.sh` can mirror exported files from WebDAV to `./downloads` on the host)*.
 - A modern web browser to access the **noVNC** remote desktop, **WebDAV** interface, and **DuckDB UI**.
 
 ---
@@ -163,20 +163,24 @@ Before starting the stack, copy [`env.template`](./env.template) to `.env` in th
 
 ```dotenv
 # Enable the optional DuckDB analytics container (csv-db).
-# Leave empty (COMPOSE_PROFILES=) or comment out to run only front-end and mex-puppet.
+# Leave empty (COMPOSE_PROFILES=) or comment out to disable it and run only front-end and mex-puppet.
 COMPOSE_PROFILES=analytic
+
+# Enable optional background rclone WebDAV-to-host sync in build_and_run.sh (disabled by default).
+#WEBDAV_SYNC=true
 ```
 
 - **Compose Profiles (`COMPOSE_PROFILES`)**: `front-end` and `mex-puppet` are base services and always start. `csv-db` belongs to the `analytic` profile:
   - Set `COMPOSE_PROFILES=analytic` to run `front-end`, `mex-puppet`, and `csv-db`.
   - Set `COMPOSE_PROFILES=` (or comment it out) to run only `front-end` and `mex-puppet`.
   - With Docker Compose, you can also override `.env` per command via `docker compose --profile analytic up --build`.
+- **WebDAV Host Sync (`WEBDAV_SYNC`)**: Background `rclone` mirroring of `/webdav/` to `./downloads` in `build_and_run.sh` is **disabled by default**. Set `WEBDAV_SYNC=true` in `.env` (requires `rclone` installed on the host) to enable it.
 - **Security**: `.env` is listed in `.gitignore` so your credentials and secrets are never committed to version control.
 
 ### 2. Build and Start the Stack
 
-#### Option A: Using `build_and_run.sh` (Compose + Automatic Host Sync)
-The repository includes a convenience script that builds the enabled services via `$COMPOSE_CMD` (default `docker compose`, overridable via `COMPOSE_CMD` in `.env`), starts a background `rclone` loop syncing `http://127.0.0.1:8080/webdav/` to `./downloads` every 5 seconds, and brings up the stack:
+#### Option A: Using `build_and_run.sh` (Compose + Optional Host Sync)
+The repository includes a convenience script that builds and brings up the enabled services via `$COMPOSE_CMD` (default `docker compose`, overridable via `COMPOSE_CMD` in `.env`). If `WEBDAV_SYNC=true` is set in `.env`, it also starts a background `rclone` loop syncing `http://127.0.0.1:8080/webdav/` to `./downloads` every 5 seconds:
 
 ```bash
 chmod +x build_and_run.sh

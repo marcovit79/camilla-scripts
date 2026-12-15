@@ -262,12 +262,12 @@ class MexalPuppet:
 
       self.menu_bar = MenuBar(self.driver, self.logger)
       self.menu_bar.reinit()
-      self.menu_bar.select_command( None, ["^Apertura azienda$"])
+      self.menu_bar.select_command( None, ["^.*Apertura azienda$"])
 
       choose_company_page = ChooseCompanyPage( self.driver, self.logger )
       choose_company_page.choose_company_year( r"^.*CAMILLA EMPORIO DI COMUNITA.*$", year )
 
-      #self.menu_bar.reinit()
+      self.menu_bar.reinit()
       
     except Exception as e:
       self._handle_error(e)

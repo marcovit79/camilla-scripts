@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from control.commands import Command, CommandRegistry
 from control.models import JobStatus, PuppetState, QueuedJob, QueueSnapshot
+from control.reloader import is_develop_mode, reload_puppet_modules
 from control.ws_hub import WebSocketHub
 
 
@@ -45,6 +46,7 @@ class CommandQueueManager:
     history_size: int = 100,
     retry_attempts: int = 1,
     retry_delay_sec: float = 1.0,
+    dev_reload: bool | None = None,
   ) -> None:
     self._puppet = puppet
     self._registry = registry
@@ -58,7 +60,12 @@ class CommandQueueManager:
     self._worker: threading.Thread | None = None
     self._retry_attempts = 1
     self._retry_delay_sec = max(0.0, float(retry_delay_sec))
+    self._dev_reload = is_develop_mode() if dev_reload is None else bool(dev_reload)
     self.retryAttempts = retry_attempts
+
+  @property
+  def dev_reload(self) -> bool:
+    return self._dev_reload
 
   @property
   def retryAttempts(self) -> int:
@@ -255,45 +262,58 @@ class CommandQueueManager:
       result_data: dict[str, Any] | None = None
       logger = getattr(self._puppet, "logger", None)
 
-      for attempt in range(1, max_attempts + 1):
-        with self._lock:
-          if self._stop_requested:
-            break
-          item.job.attempts = attempt
-          attempt_snap = self._snapshot_unlocked()
-        self._broadcast_queue_update(attempt_snap)
-
-        if max_attempts > 1 and logger is not None:
-          logger.info(
-            f"Executing command '{item.job.cmd}' (attempt {attempt}/{max_attempts}) ..."
-          )
-
+      if self._dev_reload:
         try:
-          result_data = item.command.run(
-            self._puppet,
-            item.validated_params,
-            queue_manager=self,
-          )
-          error_msg = None
-          break
+          reloaded = reload_puppet_modules(self._puppet)
+          if logger is not None:
+            logger.info(
+              f"[DEVELOP] Reloaded {len(reloaded)} module(s) before '{item.job.cmd}'."
+            )
         except Exception as exc:
-          error_msg = str(exc)
-          if attempt < max_attempts:
-            if logger is not None:
-              logger.warn(
-                f"Command '{item.job.cmd}' failed on attempt {attempt}/{max_attempts}: "
-                f"{error_msg}. Retrying ..."
-              )
-            if self._retry_delay_sec > 0:
-              with self._cond:
-                self._cond.wait(timeout=self._retry_delay_sec)
-                if self._stop_requested:
-                  break
-          else:
-            if max_attempts > 1 and logger is not None:
-              logger.error(
-                f"Command '{item.job.cmd}' failed after {max_attempts} attempt(s): {error_msg}"
-              )
+          error_msg = f"Hot-reload failed before '{item.job.cmd}': {exc}"
+          if logger is not None:
+            logger.error(error_msg)
+
+      if error_msg is None:
+        for attempt in range(1, max_attempts + 1):
+          with self._lock:
+            if self._stop_requested:
+              break
+            item.job.attempts = attempt
+            attempt_snap = self._snapshot_unlocked()
+          self._broadcast_queue_update(attempt_snap)
+
+          if max_attempts > 1 and logger is not None:
+            logger.info(
+              f"Executing command '{item.job.cmd}' (attempt {attempt}/{max_attempts}) ..."
+            )
+
+          try:
+            result_data = item.command.run(
+              self._puppet,
+              item.validated_params,
+              queue_manager=self,
+            )
+            error_msg = None
+            break
+          except Exception as exc:
+            error_msg = str(exc)
+            if attempt < max_attempts:
+              if logger is not None:
+                logger.warn(
+                  f"Command '{item.job.cmd}' failed on attempt {attempt}/{max_attempts}: "
+                  f"{error_msg}. Retrying ..."
+                )
+              if self._retry_delay_sec > 0:
+                with self._cond:
+                  self._cond.wait(timeout=self._retry_delay_sec)
+                  if self._stop_requested:
+                    break
+            else:
+              if max_attempts > 1 and logger is not None:
+                logger.error(
+                  f"Command '{item.job.cmd}' failed after {max_attempts} attempt(s): {error_msg}"
+                )
 
       with self._lock:
         item.job.finished_at = datetime.now(timezone.utc)
