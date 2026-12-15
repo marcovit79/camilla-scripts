@@ -184,7 +184,15 @@ The repository includes a convenience script that builds and brings up the enabl
 
 ```bash
 chmod +x build_and_run.sh
+
+# Run in foreground (Ctrl+C stops containers and rclone sync):
 ./build_and_run.sh
+
+# Build and start containers (and rclone sync if enabled) in the background:
+./build_and_run.sh --detach
+
+# Stop running containers (if present) and any background rclone sync:
+./build_and_run.sh --stop
 ```
 
 #### Option B: Using Docker Compose Directly
