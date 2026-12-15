@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from datetime import datetime
+import re
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, field_validator
+
+from control.models import JobStatus
 
 
 SUPPORTED_DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%Y%m%d")
@@ -115,6 +118,39 @@ class SetRetryAttemptsParams(BaseModel):
     return value
 
 
+class SendTelegramMessageParams(BaseModel):
+  model_config = ConfigDict(extra="forbid")
+  message: str
+
+  @field_validator("message", mode="before")
+  @classmethod
+  def validate_message(cls, value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+      raise ValueError("message must be a non-empty string.")
+    if len(value) > 4096:
+      raise ValueError("message must not exceed 4096 characters.")
+    return value
+
+
+class ClearQueueOnErrorParams(BaseModel):
+  model_config = ConfigDict(extra="forbid")
+  count: int = 0
+
+  @field_validator("count", mode="before")
+  @classmethod
+  def validate_count(cls, value: Any) -> int:
+    if isinstance(value, bool) or isinstance(value, float):
+      raise ValueError("count must be an integer.")
+    if isinstance(value, str):
+      cleaned = value.strip()
+      if not cleaned or not re.fullmatch(r"[+-]?\d+", cleaned):
+        raise ValueError("count must be an integer.")
+      value = int(cleaned)
+    if not isinstance(value, int):
+      raise ValueError("count must be an integer.")
+    return value
+
+
 class Command(ABC):
   """Abstract base class for a queued MexalPuppet command."""
 
@@ -123,6 +159,7 @@ class Command(ABC):
   mutates_download_dir: bool = False
   mutates_state: bool = False
   retryable: bool = True
+  skip_dev_reload: bool = False
 
   @abstractmethod
   def execute(self, puppet: Any, params: BaseModel) -> dict[str, Any]:
@@ -267,6 +304,19 @@ class SendReportsCommand(Command):
     return {"action": self.name, "download_dir": puppet.download_dir}
 
 
+class SendTelegramMessageCommand(Command):
+  name = "send_telegram_message"
+  params_model = SendTelegramMessageParams
+
+  def execute(self, puppet: Any, params: BaseModel) -> dict[str, Any]:
+    assert isinstance(params, SendTelegramMessageParams)
+    puppet.send_telegram_message(params.message)
+    return {
+      "action": self.name,
+      "message_length": len(params.message),
+    }
+
+
 class GetDownloadDirCommand(Command):
   name = "get_download_dir"
   retryable = False
@@ -343,6 +393,101 @@ class SetRetryAttemptsCommand(Command):
     }
 
 
+class ClearQueueOnErrorCommand(Command):
+  name = "clear_queue_on_error"
+  params_model = ClearQueueOnErrorParams
+  retryable = False
+  skip_dev_reload = True
+
+  def execute(self, puppet: Any, params: BaseModel) -> dict[str, Any]:
+    return {
+      "action": self.name,
+      "triggered": False,
+      "count": getattr(params, "count", 0),
+      "removed_count": 0,
+      "removed_ids": [],
+      "remaining_count": 0,
+      "warning": "ClearQueueOnErrorCommand requires queue_manager via run().",
+    }
+
+  def run(
+    self,
+    puppet: Any,
+    params: BaseModel,
+    queue_manager: Any = None,
+  ) -> dict[str, Any]:
+    count = getattr(params, "count", 0)
+    logger = getattr(puppet, "logger", None)
+    try:
+      if queue_manager is None:
+        if logger is not None:
+          logger.warn("clear_queue_on_error skipped: queue_manager is unavailable.")
+        return {
+          "action": self.name,
+          "triggered": False,
+          "count": count,
+          "removed_count": 0,
+          "removed_ids": [],
+          "remaining_count": 0,
+          "warning": "queue_manager is unavailable.",
+        }
+
+      last_job = queue_manager.get_last_executed_job()
+      if last_job is None or last_job.status != JobStatus.FAILED:
+        remaining = queue_manager.pending_count()
+        last_status = last_job.status.value if last_job is not None else None
+        if logger is not None:
+          logger.info(
+            f"clear_queue_on_error (count={count}): last executed command did not fail "
+            f"(status={last_status}); queue untouched ({remaining} pending)."
+          )
+        return {
+          "action": self.name,
+          "triggered": False,
+          "last_job_id": last_job.job_id if last_job is not None else None,
+          "last_job_cmd": last_job.cmd if last_job is not None else None,
+          "last_job_status": last_status,
+          "count": count,
+          "removed_count": 0,
+          "removed_ids": [],
+          "remaining_count": remaining,
+        }
+
+      removed_ids, remaining = queue_manager.clear_pending_count(count)
+      if logger is not None:
+        logger.warn(
+          f"clear_queue_on_error (count={count}): previous command '{last_job.cmd}' "
+          f"({last_job.job_id}) failed; removed {len(removed_ids)} pending command(s), "
+          f"{remaining} remaining."
+        )
+      return {
+        "action": self.name,
+        "triggered": True,
+        "last_job_id": last_job.job_id,
+        "last_job_cmd": last_job.cmd,
+        "last_job_status": last_job.status.value,
+        "count": count,
+        "removed_count": len(removed_ids),
+        "removed_ids": removed_ids,
+        "remaining_count": remaining,
+      }
+    except Exception as exc:
+      if logger is not None:
+        try:
+          logger.warn(f"clear_queue_on_error suppressed internal error: {exc}")
+        except Exception:
+          pass
+      return {
+        "action": self.name,
+        "triggered": False,
+        "count": count,
+        "removed_count": 0,
+        "removed_ids": [],
+        "remaining_count": 0,
+        "warning": str(exc),
+      }
+
+
 class CommandRegistry:
   """Registry mapping command names to concrete Command instances."""
 
@@ -393,11 +538,13 @@ def build_default_registry() -> CommandRegistry:
     ExportArticlesCategoriesCommand(),
     GenerateXlsxFilesCommand(),
     SendReportsCommand(),
+    SendTelegramMessageCommand(),
     GetDownloadDirCommand(),
     SetDownloadDirCommand(),
     SetDownloadSubdirCommand(),
     ResetDownloadDirCommand(),
     SetRetryAttemptsCommand(),
+    ClearQueueOnErrorCommand(),
   ):
     registry.register(command)
   return registry

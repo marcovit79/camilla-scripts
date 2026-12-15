@@ -218,6 +218,7 @@ code {
 
 .dir-form input[type="text"],
 .retry-form input[type="number"],
+.cmd-group input[type="text"],
 .cmd-group input[type="number"],
 input[type="date"] {
   background: var(--mantle);
@@ -226,6 +227,15 @@ input[type="date"] {
   border-radius: 6px;
   padding: 7px 10px;
   font-size: 0.9rem;
+}
+
+.cmd-group input[type="text"] {
+  flex: 1 1 200px;
+  min-width: 160px;
+}
+
+.cmd-subrow {
+  margin-top: 8px;
 }
 
 .retry-form input[type="number"],

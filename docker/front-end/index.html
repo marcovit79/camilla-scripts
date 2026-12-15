@@ -129,6 +129,35 @@
             <button class="btn btn-accent" type="button" data-cmd="send_reports">Send Telegram</button>
           </div>
         </div>
+
+        <div class="cmd-group">
+          <h3>Utility &amp; Flow Control</h3>
+          <form id="telegram-msg-form" class="btn-row">
+            <input
+              id="telegram-msg-input"
+              type="text"
+              placeholder="Telegram message..."
+              maxlength="4096"
+              autocomplete="off"
+              required
+            >
+            <button id="send-telegram-msg-btn" class="btn btn-accent" type="submit">Send Message</button>
+          </form>
+          <form id="clear-on-err-form" class="btn-row cmd-subrow">
+            <label class="inline-field">
+              <span>Count</span>
+              <input
+                id="clear-on-err-count-input"
+                type="number"
+                step="1"
+                value="0"
+                required
+              >
+            </label>
+            <button id="clear-on-err-btn" class="btn btn-secondary" type="submit">Clear Queue on Error</button>
+            <span class="hint-text">&gt;0 remove N &middot; 0 all &middot; &lt;0 keep |N|</span>
+          </form>
+        </div>
       </section>
 
       <section class="card queue-card">

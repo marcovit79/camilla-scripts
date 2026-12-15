@@ -13,6 +13,10 @@ const chooseYearInput = document.getElementById("choose-year-input");
 const chooseYearBtn = document.getElementById("choose-year-btn");
 const invDateInput = document.getElementById("inv-date-input");
 const exportInvBtn = document.getElementById("export-inv-btn");
+const telegramMsgForm = document.getElementById("telegram-msg-form");
+const telegramMsgInput = document.getElementById("telegram-msg-input");
+const clearOnErrForm = document.getElementById("clear-on-err-form");
+const clearOnErrCountInput = document.getElementById("clear-on-err-count-input");
 const batchInvForm = document.getElementById("batch-inv-form");
 const batchFromDate = document.getElementById("batch-from-date");
 const batchToDate = document.getElementById("batch-to-date");
@@ -139,7 +143,13 @@ function formatParams(params) {
   if (!params || typeof params !== "object") return "";
   const entries = Object.entries(params).filter(([, v]) => v !== null && v !== undefined && v !== "");
   if (!entries.length) return "";
-  return entries.map(([k, v]) => `${k}=${v}`).join(", ");
+  return entries
+    .map(([k, v]) => {
+      const str = String(v);
+      const display = str.length > 60 ? `${str.slice(0, 57)}...` : str;
+      return `${k}=${display}`;
+    })
+    .join(", ");
 }
 
 function updateState(state) {
@@ -415,6 +425,17 @@ function handleServerMessage(msg) {
       } else if (msg.event === "completed" && msg.job && msg.job.cmd === "set_retry_attempts") {
         const n = msg.job.result && msg.job.result.retry_attempts;
         showFeedback(`Retry attempts set to ${n}`);
+      } else if (msg.event === "completed" && msg.job && msg.job.cmd === "send_telegram_message") {
+        showFeedback("Telegram message sent.");
+      } else if (msg.event === "completed" && msg.job && msg.job.cmd === "clear_queue_on_error") {
+        const res = msg.job.result || {};
+        if (res.triggered) {
+          showFeedback(
+            `Error guard triggered: removed ${res.removed_count ?? 0} pending command(s), ${res.remaining_count ?? 0} remaining.`
+          );
+        } else {
+          showFeedback("Error guard skipped: last executed command did not fail.");
+        }
       }
       break;
     default:
@@ -530,6 +551,33 @@ chooseYearBtn.addEventListener("click", () => {
 exportInvBtn.addEventListener("click", () => {
   const refDate = invDateInput.value.trim();
   sendCommand("export_inventario", refDate ? { ref_date: refDate } : {});
+});
+
+telegramMsgForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const message = telegramMsgInput.value;
+  if (!message.trim()) {
+    showFeedback("Telegram message must not be empty.", true);
+    return;
+  }
+  if (message.length > 4096) {
+    showFeedback("Telegram message must not exceed 4096 characters.", true);
+    return;
+  }
+  if (sendCommand("send_telegram_message", { message })) {
+    telegramMsgInput.value = "";
+  }
+});
+
+clearOnErrForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const raw = clearOnErrCountInput.value.trim();
+  if (!/^[+-]?\d+$/.test(raw)) {
+    showFeedback("Count must be an integer (>0 remove N, 0 all, <0 keep |N|).", true);
+    return;
+  }
+  const count = Number.parseInt(raw, 10);
+  sendCommand("clear_queue_on_error", { count });
 });
 
 [batchFromDate, batchToDate, batchStepDays].forEach((el) => {

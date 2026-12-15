@@ -458,3 +458,11 @@ class MexalPuppet:
           os.remove(zip_path)
         except OSError:
           pass
+
+  def send_telegram_message(self, message):
+    try:
+      bot = TelegramBoot(logger=self.logger)
+      bot.send_message(message)
+      self.logger.info("Message sent successfully via Telegram.")
+    except Exception as e:
+      self._handle_error(e)

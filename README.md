@@ -239,7 +239,7 @@ Once the containers are running, all host traffic enters through `front-end` on 
    - The automator submits the login form, waits for the `<canvas>` workspace to load, selects role `A`, and clicks *Continua*.
 5. **Queue Exports & Reports**:
    - Optionally change the active subfolder under `base_download_dir` using the **Download Directory** bar (`Set Folder` / `Reset Today`).
-   - Trigger **Esporta Inventario** (with date picker), **Articoli**, **Alias**, **Fornitori**, **Nature Art.**, **Cat. Art.**, **Weekly XLSX**, or **Send Telegram**. Commands clicked while another command is running are automatically queued in FIFO order and can be inspected or cancelled in the **Command Queue** panel while live logs stream below.
+   - Trigger **Esporta Inventario** (with date picker), **Articoli**, **Alias**, **Fornitori**, **Nature Art.**, **Cat. Art.**, **Weekly XLSX**, **Send Telegram**, **Send Message** (`send_telegram_message`), or **Clear Queue on Error** (`clear_queue_on_error`, with signed `count`: `>0` remove `N`, `0` remove all, `<0` keep `|N|` trailing commands). Commands clicked while another command is running are automatically queued in FIFO order and can be inspected or cancelled in the **Command Queue** panel while live logs stream below.
 
 ---
 

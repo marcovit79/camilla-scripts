@@ -56,6 +56,7 @@ class CommandQueueManager:
     self._pending: deque[_QueueItem] = deque()
     self._current: _QueueItem | None = None
     self._history: deque[QueuedJob] = deque(maxlen=history_size)
+    self._last_executed_job: QueuedJob | None = None
     self._stop_requested = False
     self._worker: threading.Thread | None = None
     self._retry_attempts = 1
@@ -107,6 +108,16 @@ class CommandQueueManager:
   def current_job_id(self) -> str | None:
     with self._lock:
       return self._current.job.job_id if self._current is not None else None
+
+  def get_last_executed_job(self) -> QueuedJob | None:
+    with self._lock:
+      if self._last_executed_job is None:
+        return None
+      return self._last_executed_job.model_copy(deep=True)
+
+  def pending_count(self) -> int:
+    with self._lock:
+      return len(self._pending)
 
   def get_state(self) -> PuppetState:
     return PuppetState(
@@ -219,24 +230,45 @@ class CommandQueueManager:
     self._broadcast_queue_update(snap)
     return job_copy
 
-  def clear_pending(self) -> list[str]:
+  def clear_pending_count(self, count: int = 0) -> tuple[list[str], int]:
+    """
+    Removes pending jobs from the front (head) of the FIFO queue:
+    - count == 0: remove all pending jobs
+    - count > 0: remove up to `count` jobs from the front
+    - count < 0: remove from the front so `abs(count)` trailing jobs remain
+    Returns `(cancelled_job_ids, remaining_pending_count)`.
+    """
     cancelled_jobs: list[QueuedJob] = []
+    snap: QueueSnapshot | None = None
     with self._lock:
-      if not self._pending:
-        return []
-      now = datetime.now(timezone.utc)
-      while self._pending:
-        item = self._pending.popleft()
-        item.job.status = JobStatus.CANCELLED
-        item.job.finished_at = now
-        self._history.append(item.job)
-        cancelled_jobs.append(item.job.model_copy(deep=True))
-      snap = self._snapshot_unlocked()
+      pending_len = len(self._pending)
+      if count == 0:
+        to_remove = pending_len
+      elif count > 0:
+        to_remove = min(count, pending_len)
+      else:
+        to_remove = max(0, pending_len - abs(count))
 
-    for job_copy in cancelled_jobs:
-      self._broadcast_job_event("cancelled", job_copy)
-    self._broadcast_queue_update(snap)
-    return [job.job_id for job in cancelled_jobs]
+      if to_remove > 0:
+        now = datetime.now(timezone.utc)
+        for _ in range(to_remove):
+          item = self._pending.popleft()
+          item.job.status = JobStatus.CANCELLED
+          item.job.finished_at = now
+          self._history.append(item.job)
+          cancelled_jobs.append(item.job.model_copy(deep=True))
+        snap = self._snapshot_unlocked()
+      remaining = len(self._pending)
+
+    if snap is not None:
+      for job_copy in cancelled_jobs:
+        self._broadcast_job_event("cancelled", job_copy)
+      self._broadcast_queue_update(snap)
+    return [job.job_id for job in cancelled_jobs], remaining
+
+  def clear_pending(self) -> list[str]:
+    cancelled_ids, _ = self.clear_pending_count(0)
+    return cancelled_ids
 
   def _worker_loop(self) -> None:
     while True:
@@ -262,7 +294,7 @@ class CommandQueueManager:
       result_data: dict[str, Any] | None = None
       logger = getattr(self._puppet, "logger", None)
 
-      if self._dev_reload:
+      if self._dev_reload and not item.command.skip_dev_reload:
         try:
           reloaded = reload_puppet_modules(self._puppet)
           if logger is not None:
@@ -326,6 +358,7 @@ class CommandQueueManager:
           item.job.error = error_msg
           event_name = "failed"
         self._history.append(item.job)
+        self._last_executed_job = item.job.model_copy(deep=True)
         self._current = None
         finished_copy = item.job.model_copy(deep=True)
         finish_snap = self._snapshot_unlocked()
