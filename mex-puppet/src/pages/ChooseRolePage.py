@@ -46,7 +46,7 @@ class ChooseRolePage:
     time.sleep(1)
 
   def click_ok( self ):
-    button_pos = self.canvas_wrapper.get_word_position_inside_line(r"^V? ?Continua ?X? ?Chiudi$", "Continua")
+    button_pos = self.canvas_wrapper.get_word_position_inside_line(r"^.*\bContinua\b.*$", r"^Continua$")
       
     if self.do_hightlight:
       self.canvas_wrapper.highlight([ button_pos ])
@@ -56,18 +56,21 @@ class ChooseRolePage:
     self.canvas_wrapper.click(button_pos)
   
   def clean_main_menu( self ):
-    line_pos = self.canvas_wrapper.wait_for_line( \
-        self.APPLICATION_LOADING_MAX_SECONDS, \
-        r"^.*Chiudi.*$" \
+    close_pos = self.canvas_wrapper.wait_for_close_button(
+        self.APPLICATION_LOADING_MAX_SECONDS,
+        prefer="bottom",
+        min_y=60,
       )
-    line_pos['center']['x'] = line_pos['left'] + line_pos['width'] - 20
-    
+    if not close_pos:
+      return False
+
     if self.do_hightlight:
-      self.canvas_wrapper.highlight([ line_pos ])
+      self.canvas_wrapper.highlight([ close_pos ])
       time.sleep(5)
       self.canvas_wrapper.highlight([])
-    
-    self.canvas_wrapper.click(line_pos)
+
+    self.canvas_wrapper.click(close_pos)
+    return True
     
        
     

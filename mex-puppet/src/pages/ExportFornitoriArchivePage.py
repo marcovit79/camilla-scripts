@@ -25,14 +25,14 @@ class ExportFornitoriArchivePage:
     try:
       self.canvas_wrapper.init_text_data()
 
-      type_pos = self.canvas_wrapper.get_line_position( r"^Tipo conto$" )
+      type_pos = self.canvas_wrapper.get_word_position_inside_line( r"^Tipo conto.*$", "conto" )
       type_pos['center']['x'] = type_pos['left'] + type_pos['width'] + 250
 
       file_pos = self.canvas_wrapper.get_word_position_inside_line( r"^Nome file fisico P.ContiCliFor$", "fisico" )
       file_pos['center']['x'] = file_pos['left'] + file_pos['width'] + 350
 
-      elab_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Elabora .*Chiudi$", "Elabora")
-      close_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Elabora .*Chiudi$", "Chiudi")
+      close_pos = self.canvas_wrapper.get_close_button_position()
+      elab_pos = self.canvas_wrapper.get_elabora_button_position()
       
       if self.do_hightlight:
         self.canvas_wrapper.highlight([ type_pos, file_pos, elab_pos, close_pos ])
@@ -73,8 +73,8 @@ class ExportFornitoriArchivePage:
 
 
       self.canvas_wrapper.init_text_data()
-      self.canvas_wrapper.wait_for_line( self.ARCHIVE_COMPUTATION_MAX_SECONDS, r"^.*messaggi Continua$" )
-      accept_btn_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*messaggi Continua$", "Continua")
+      self.canvas_wrapper.wait_for_line( self.ARCHIVE_COMPUTATION_MAX_SECONDS, r"^.*Continua$" )
+      accept_btn_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Continua$", "Continua")
       
       if self.do_hightlight:
         self.canvas_wrapper.highlight([ accept_btn_pos ])

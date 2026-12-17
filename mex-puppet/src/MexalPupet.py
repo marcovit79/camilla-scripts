@@ -305,7 +305,7 @@ class MexalPuppet:
       
       ### USE MENU BAR
       self.menu_bar = MenuBar(self.driver, self.logger)
-      self.menu_bar.select_command(r"^Servizi$", [r"^Trasferimento archivi$", r"^Export CSV.*$", r"^Export articoli CSV$"])
+      self.menu_bar.select_command(r"^Servizi$", [r"^Trasferimento archivi$", r"^Export CS.*$", r"^Export articoli CSV$"])
       
       ### FINESTRA ESPORTAZIONE ARCHIVIO ARTICOLI
       self.export_articles_archive_page = ExportArticlesArchivePage( self.driver, self.logger )
@@ -325,7 +325,7 @@ class MexalPuppet:
       
       ### USE MENU BAR
       self.menu_bar = MenuBar(self.driver, self.logger)
-      self.menu_bar.select_command(r"^Servizi$", [r"^Trasferimento archivi$", r"^Export CSV.*$", r"^Export codici alias CSV$"])
+      self.menu_bar.select_command(r"^Servizi$", [r"^Trasferimento archivi$", r"^Export CS.*$", r"^Export codici alias CSV$"])
       
       ### FINESTRA ESPORTAZIONE ARCHIVIO ARTICOLI
       self.export_alias_archive_page = ExportAliasArchivePage( self.driver, self.logger )
@@ -345,7 +345,7 @@ class MexalPuppet:
       
       ### USE MENU BAR
       self.menu_bar = MenuBar(self.driver, self.logger)
-      self.menu_bar.select_command(r"^Servizi$", [r"^Trasferimento archivi$", r"^Export CSV.*$", r"^Export rubrica piano dei conti CSV$"])
+      self.menu_bar.select_command(r"^Servizi$", [r"^Trasferimento archivi$", r"^Export CS.*$", r"^Export rubrica piano dei conti CSV$"])
       
       ### FINESTRA ESPORTAZIONE ARCHIVIO ARTICOLI
       self.export_alias_archive_page = ExportFornitoriArchivePage( self.driver, self.logger )

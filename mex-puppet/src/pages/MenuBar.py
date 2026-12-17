@@ -8,7 +8,8 @@ from utils.CanvasWrapper import CanvasWrapper
 class MenuBar:
 
   MENU_CANVAS_LOCATOR = (By.XPATH, "//canvas[@id='window_0']")
-  MENU_LINE_REGEXP = "^Azienda Contabilit.* Magazzino.* Fiscali Servizi Aiuto.* Preferiti.*Ai$"
+  MENU_LINE_REGEXP = r"^.*Azienda.*Magazzino.*Fiscali.*Servizi.*Aiuto.*$"
+  DEFAULT_AZIENDA_COORDS = {'x': 102, 'y': 11}
   
   SUBMENU_LEVELS = 6
   SUBMENU_CANVAS_LOCATORS = [
@@ -26,8 +27,8 @@ class MenuBar:
       for locator in self.SUBMENU_CANVAS_LOCATORS
     ]
   
-  def reinit( self):
-    self.menu_canvas_wrapper.click( { 'x': 10, 'y': 10})
+  def reinit( self ):
+    self.menu_canvas_wrapper.click( self.DEFAULT_AZIENDA_COORDS )
 
   def select_command( self, menu, submenus, case_sensitive=True ):
     try:

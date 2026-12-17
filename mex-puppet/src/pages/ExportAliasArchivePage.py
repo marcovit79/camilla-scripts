@@ -28,8 +28,8 @@ class ExportAliasArchivePage:
       file_pos = self.canvas_wrapper.get_word_position_inside_line( r"^Nome file fisico.*$", "fisico" )
       file_pos['center']['x'] = file_pos['left'] + file_pos['width'] + 350
 
-      elab_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Elabora .*Chiudi$", "Elabora")
-      close_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Elabora .*Chiudi$", "Chiudi")
+      close_pos = self.canvas_wrapper.get_close_button_position()
+      elab_pos = self.canvas_wrapper.get_elabora_button_position()
       
       if self.do_hightlight:
         self.canvas_wrapper.highlight([ file_pos, elab_pos, close_pos ])
@@ -63,8 +63,8 @@ class ExportAliasArchivePage:
       except Exception as e:
         self.logger.warn(f"No file to replace .... continue: {e}")
       
-      self.canvas_wrapper.wait_for_line( self.ARCHIVE_COMPUTATION_MAX_SECONDS, r"^.*messaggi Continua$" )
-      accept_btn_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*messaggi Continua$", "Continua")
+      self.canvas_wrapper.wait_for_line( self.ARCHIVE_COMPUTATION_MAX_SECONDS, r"^.*Continua$" )
+      accept_btn_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Continua$", "Continua")
       
       if self.do_hightlight:
         self.canvas_wrapper.highlight([ accept_btn_pos ])

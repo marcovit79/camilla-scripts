@@ -70,12 +70,25 @@ class CanvasWrapper:
     else:
       return None
 
-  def get_word_position_inside_line( self, line_regex_pattern, word_regexp, case_sensitive=True ):
+  def get_word_position_inside_line(
+    self,
+    line_regex_pattern,
+    word_regexp,
+    case_sensitive=True,
+    occurrences=1,
+    index=0,
+  ):
     if self._last_ocr == None:
       self.init_text_data()
     
     if self._last_ocr:
-      return self._last_ocr.get_word_position_inside_line( line_regex_pattern, word_regexp, case_sensitive )
+      return self._last_ocr.get_word_position_inside_line(
+        line_regex_pattern,
+        word_regexp,
+        case_sensitive,
+        occurrences=occurrences,
+        index=index,
+      )
     else:
       return None
 
@@ -91,6 +104,58 @@ class CanvasWrapper:
         self.logger.warn(f"An error occurred: {e}")
     self.logger.debug(f"Waited {(time.time() - start_time)} seconds")
     return line_pos
+
+  def get_close_button_position( self, prefer="bottom", threshold=0.80, min_y=0 ):
+    if self._last_ocr == None:
+      self.init_text_data()
+
+    if self._last_ocr:
+      return self._last_ocr.get_close_button_position(
+        prefer=prefer,
+        threshold=threshold,
+        min_y=min_y,
+      )
+    else:
+      return None
+
+  def get_elabora_button_position( self, prefer="bottom", min_y=0 ):
+    if self._last_ocr == None:
+      self.init_text_data()
+
+    if self._last_ocr:
+      return self._last_ocr.get_elabora_button_position(
+        prefer=prefer,
+        min_y=min_y,
+      )
+    else:
+      return None
+
+  get_elabora_button_pos = get_elabora_button_position
+
+  def wait_for_close_button( self, wait_time_sec, prefer="bottom", threshold=0.80, min_y=0, fallback_chiudi=True ):
+    start_time = time.time()
+    close_pos = None
+    while not close_pos and (time.time() - start_time) <= wait_time_sec:
+      time.sleep( 5 )
+      try:
+        self.init_text_data()
+        try:
+          close_pos = self.get_close_button_position(
+            prefer=prefer,
+            threshold=threshold,
+            min_y=min_y,
+          )
+        except ValueError:
+          if fallback_chiudi:
+            line_pos = self.get_line_position(r"^.*Chiudi.*$")
+            line_pos['center']['x'] = line_pos['left'] + line_pos['width'] - 20
+            close_pos = line_pos
+          else:
+            raise
+      except Exception as e:
+        self.logger.warn(f"An error occurred: {e}")
+    self.logger.debug(f"Waited {(time.time() - start_time)} seconds")
+    return close_pos
    
     
 

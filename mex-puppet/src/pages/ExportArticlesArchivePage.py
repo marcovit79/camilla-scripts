@@ -27,8 +27,8 @@ class ExportArticlesArchivePage:
       type_pos = self.canvas_wrapper.get_line_position( r"^Tipo articolo/prestazione$" )
       type_pos['center']['x'] = type_pos['left'] + type_pos['width'] + 150
       
-      next_page_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Elabora .*Chiudi$", "Chiudi")
-      next_page_pos['center']['x'] = next_page_pos['left'] + next_page_pos['width'] - 5
+      next_page_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Elabora.*$", "Elabora")
+      next_page_pos['center']['x'] = next_page_pos['left'] + next_page_pos['width'] + 40
       next_page_pos['center']['y'] = next_page_pos['center']['y'] - 40
       
       if self.do_hightlight:
@@ -47,17 +47,17 @@ class ExportArticlesArchivePage:
       
       self.canvas_wrapper.init_text_data() 
       
-      precanc_pos = self.canvas_wrapper.get_line_position( r"^Articoli.prestazioni precanc$" )
-      precanc_pos['center']['x'] = precanc_pos['left'] + precanc_pos['width'] + 105
+      precanc_pos = self.canvas_wrapper.get_word_position_inside_line( r"^Articoli.prestazioni precanc.*$", "precanc", 0, 2 )
+      precanc_pos['center']['x'] = precanc_pos['left'] + precanc_pos['width'] + 100
 
-      file_anag_pos = self.canvas_wrapper.get_line_position( r"^Nome del file fisico esterno anagrafica$" )
-      file_anag_pos['center']['x'] = file_anag_pos['left'] + file_anag_pos['width'] + 350
+      file_anag_pos = self.canvas_wrapper.get_line_position( r"^Nome del file fisico esterno anagrafica.*$" )
+      file_anag_pos['center']['x'] = file_anag_pos['left'] + 450
 
-      file_price_pos = self.canvas_wrapper.get_line_position( r"^Nome file fisico listini articolo$" )
-      file_price_pos['center']['x'] = file_price_pos['left'] + file_price_pos['width'] + 380
+      file_price_pos = self.canvas_wrapper.get_line_position( r"^Nome file fisico listini articolo.*$" )
+      file_price_pos['center']['x'] = file_price_pos['left'] + 450
 
-      elab_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Elabora .*Chiudi$", "Elabora")
-      close_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Elabora .*Chiudi$", "Chiudi")
+      close_pos = self.canvas_wrapper.get_close_button_position()
+      elab_pos = self.canvas_wrapper.get_elabora_button_position()
       
       if self.do_hightlight:
         self.canvas_wrapper.highlight([ precanc_pos, file_anag_pos, file_price_pos, elab_pos, close_pos ])
@@ -104,8 +104,8 @@ class ExportArticlesArchivePage:
       time.sleep(1)
       
       self.canvas_wrapper.init_text_data()
-      self.canvas_wrapper.wait_for_line( self.ARCHIVE_COMPUTATION_MAX_SECONDS, r"^.*messaggi Continua$" )
-      accept_btn_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*messaggi Continua$", "Continua")
+      self.canvas_wrapper.wait_for_line( self.ARCHIVE_COMPUTATION_MAX_SECONDS, r"^.*Continua$" )
+      accept_btn_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Continua$", "Continua")
       
       if self.do_hightlight:
         self.canvas_wrapper.highlight([ accept_btn_pos ])
