@@ -25,7 +25,7 @@ class ChooseCompanyPage:
     try:
       company_line_pos = self.canvas_wrapper.get_line_position( company_pattern )
       #scegli_data_pos = self.canvas_wrapper.get_word_position_inside_line( "^.*Crea azienda.* Modifica scegli dsta .*Apri azienda X chiudi$", "scegli")
-      scegli_data_pos = self.footer_wrapper.get_word_position_inside_line( "^.*Crea azienda.*Scegli data e Apri azienda.*$", "Scegli")
+      scegli_data_pos = self.footer_wrapper.get_word_position_inside_line( "^.*Scegli .*Apri azienda.*$", "Scegli")
 
       if self.do_hightlight:
         self.canvas_wrapper.highlight([ company_line_pos ])
@@ -40,8 +40,8 @@ class ChooseCompanyPage:
       self.footer_wrapper.click( scegli_data_pos )
       time.sleep(1)
 
-      year_pos = self.modal_wrapper.get_word_position_inside_line( "^.*2018.*2019.*2020.*2021.*2022.*2023.*$", f"{year}")
-      ok_pos = self.modal_wrapper.get_word_position_inside_line( "^Calendario .*Ok .*Annulla$", "Ok")
+      year_pos = self.modal_wrapper.get_word_position_inside_line( f"{year}", f"{year}" )
+      ok_pos = self.modal_wrapper.get_word_position_inside_line( ".*ok.*", "ok")
       
       if self.do_hightlight:
         self.modal_wrapper.highlight([ year_pos, ok_pos ])
