@@ -1,0 +1,360 @@
+const MAX_LOG_ENTRIES = 600;
+
+export function formatTime(isoStr) {
+  if (!isoStr) return "";
+  try {
+    return new Date(isoStr).toLocaleTimeString("it-IT", { hour12: false });
+  } catch {
+    return isoStr;
+  }
+}
+
+export function formatDuration(startIso, endIso) {
+  if (!startIso) return "";
+  const start = new Date(startIso).getTime();
+  const end = endIso ? new Date(endIso).getTime() : Date.now();
+  const secs = Math.max(0, Math.floor((end - start) / 1000));
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
+export function formatParams(params) {
+  if (!params || typeof params !== "object") return "";
+  const entries = Object.entries(params).filter(
+    ([, v]) => v !== null && v !== undefined && v !== ""
+  );
+  if (!entries.length) return "";
+  return entries
+    .map(([k, v]) => {
+      const str = String(v);
+      const display = str.length > 60 ? `${str.slice(0, 57)}...` : str;
+      return `${k}=${display}`;
+    })
+    .join(", ");
+}
+
+export function buildDateRange(fromStr, toStr, stepDays) {
+  const isoPattern = /^(\d{4})-(\d{2})-(\d{2})$/;
+  const mFrom = isoPattern.exec(fromStr);
+  const mTo = isoPattern.exec(toStr);
+  if (!mFrom || !mTo) {
+    return { error: "Select valid From and To dates." };
+  }
+  if (!Number.isInteger(stepDays) || stepDays < 1) {
+    return { error: "Step (days) must be a positive integer (>= 1)." };
+  }
+  const startMs = Date.UTC(Number(mFrom[1]), Number(mFrom[2]) - 1, Number(mFrom[3]));
+  const endMs = Date.UTC(Number(mTo[1]), Number(mTo[2]) - 1, Number(mTo[3]));
+  if (startMs > endMs) {
+    return { error: `From date (${fromStr}) must be on or before To date (${toStr}).` };
+  }
+  const dayMs = 24 * 60 * 60 * 1000;
+  const dates = [];
+  for (let ms = startMs; ms <= endMs; ms += stepDays * dayMs) {
+    dates.push(new Date(ms).toISOString().slice(0, 10));
+  }
+  return { dates };
+}
+
+export class ControlStore {
+  constructor() {
+    this._listeners = new Map();
+    this._ws = null;
+    this._reconnectDelayMs = 1000;
+    this._requestCounter = 0;
+    this._started = false;
+
+    this.wsStatus = {
+      label: "WS: Connecting...",
+      cssClass: "pill-warn",
+      connected: false,
+    };
+    this.health = {
+      label: "Health: Checking...",
+      cssClass: "pill-muted",
+      data: null,
+    };
+    this.runtimeState = {
+      base_download_dir: "",
+      download_dir: "",
+      download_subdir: "",
+      retry_attempts: 1,
+    };
+    this.queue = {
+      current: null,
+      pending: [],
+      history: [],
+    };
+    this.logs = [];
+  }
+
+  subscribe(eventName, handler) {
+    if (!this._listeners.has(eventName)) {
+      this._listeners.set(eventName, new Set());
+    }
+    const set = this._listeners.get(eventName);
+    set.add(handler);
+    return () => set.delete(handler);
+  }
+
+  _emit(eventName, payload) {
+    const set = this._listeners.get(eventName);
+    if (!set) return;
+    for (const handler of set) {
+      try {
+        handler(payload);
+      } catch (err) {
+        console.error(`Store listener error (${eventName}):`, err);
+      }
+    }
+  }
+
+  notify(message, isError = false) {
+    this._emit("feedback", { message, isError });
+  }
+
+  isWsOpen() {
+    return Boolean(this._ws && this._ws.readyState === WebSocket.OPEN);
+  }
+
+  sendCommand(cmd, params = {}, requestPrefix = "ui") {
+    if (!this.isWsOpen()) {
+      this.notify("WebSocket is not connected yet.", true);
+      return false;
+    }
+    this._requestCounter += 1;
+    const payload = {
+      type: "command",
+      request_id: `${requestPrefix}-${this._requestCounter}`,
+      cmd,
+      params,
+    };
+    this._ws.send(JSON.stringify(payload));
+    return true;
+  }
+
+  async cancelJob(jobId) {
+    try {
+      const res = await fetch(`/api/queue/${encodeURIComponent(jobId)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || `HTTP ${res.status}`);
+      }
+      this.notify(`Removed queued command ${jobId}`);
+    } catch (err) {
+      this.notify(`Remove failed: ${err.message}`, true);
+    }
+  }
+
+  async clearPendingQueue() {
+    try {
+      const res = await fetch("/api/queue", { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || `HTTP ${res.status}`);
+      }
+      this.notify(`Cleared ${data.cancelled_count ?? 0} queued command(s)`);
+    } catch (err) {
+      this.notify(`Clear queue failed: ${err.message}`, true);
+    }
+  }
+
+  clearLogs() {
+    this.logs = [];
+    this._emit("logs_reset", this.logs);
+  }
+
+  _setWsStatus(label, cssClass, connected) {
+    this.wsStatus = { label, cssClass, connected };
+    this._emit("ws", this.wsStatus);
+  }
+
+  _updateRuntimeState(partial) {
+    if (!partial || typeof partial !== "object") return;
+    let changed = false;
+    if (partial.base_download_dir && partial.base_download_dir !== this.runtimeState.base_download_dir) {
+      this.runtimeState.base_download_dir = partial.base_download_dir;
+      changed = true;
+    }
+    if (partial.download_dir && partial.download_dir !== this.runtimeState.download_dir) {
+      this.runtimeState.download_dir = partial.download_dir;
+      changed = true;
+    }
+    if (partial.download_subdir && partial.download_subdir !== this.runtimeState.download_subdir) {
+      this.runtimeState.download_subdir = partial.download_subdir;
+      changed = true;
+    }
+    if (
+      typeof partial.retry_attempts === "number" &&
+      partial.retry_attempts !== this.runtimeState.retry_attempts
+    ) {
+      this.runtimeState.retry_attempts = partial.retry_attempts;
+      changed = true;
+    }
+    if (changed) {
+      this._emit("state", { ...this.runtimeState });
+    }
+  }
+
+  _updateQueue(queue) {
+    if (!queue) return;
+    this.queue = {
+      current: queue.current || null,
+      pending: Array.isArray(queue.pending) ? queue.pending : [],
+      history: Array.isArray(queue.history) ? queue.history : [],
+    };
+    this._emit("queue", this.queue);
+  }
+
+  _appendLog(entry) {
+    this.logs.push(entry);
+    if (this.logs.length > MAX_LOG_ENTRIES) {
+      this.logs = this.logs.slice(-MAX_LOG_ENTRIES);
+    }
+    this._emit("log", entry);
+  }
+
+  _handleServerMessage(msg) {
+    switch (msg.type) {
+      case "snapshot":
+        this._updateRuntimeState(msg.state);
+        this._updateQueue(msg.queue);
+        this.logs = Array.isArray(msg.logs) ? msg.logs.slice(-MAX_LOG_ENTRIES) : [];
+        this._emit("logs_reset", this.logs);
+        break;
+      case "queue_updated":
+        this._updateQueue(msg);
+        break;
+      case "state_updated":
+        this._updateRuntimeState(msg);
+        break;
+      case "log":
+        this._appendLog(msg);
+        break;
+      case "ack":
+        if (msg.job && (!msg.request_id || !String(msg.request_id).startsWith("batch-"))) {
+          this.notify(`Queued '${msg.job.cmd}' (${msg.job.job_id})`);
+        }
+        break;
+      case "error":
+        this.notify(msg.message || "Command error", true);
+        break;
+      case "job_event":
+        if (msg.event === "failed" && msg.job) {
+          this.notify(
+            `Command '${msg.job.cmd}' failed: ${msg.job.error || "unknown error"}`,
+            true
+          );
+        } else if (msg.event === "completed" && msg.job && msg.job.cmd === "reopen_browser") {
+          const reopened = Boolean(msg.job.result && msg.job.result.reopened);
+          this.notify(
+            reopened ? "Firefox browser reopened." : "Firefox browser was already open."
+          );
+          this.pollHealth();
+        } else if (msg.event === "completed" && msg.job && msg.job.cmd === "set_retry_attempts") {
+          const n = msg.job.result && msg.job.result.retry_attempts;
+          this.notify(`Retry attempts set to ${n}`);
+        } else if (msg.event === "completed" && msg.job && msg.job.cmd === "send_telegram_message") {
+          this.notify("Telegram message sent.");
+        } else if (msg.event === "completed" && msg.job && msg.job.cmd === "clear_queue_on_error") {
+          const res = msg.job.result || {};
+          if (res.triggered) {
+            this.notify(
+              `Error guard triggered: removed ${res.removed_count ?? 0} pending command(s), ${res.remaining_count ?? 0} remaining.`
+            );
+          } else {
+            this.notify("Error guard skipped: last executed command did not fail.");
+          }
+        } else if (msg.event === "completed" && msg.job && msg.job.cmd === "clear_tmp_dir") {
+          const res = msg.job.result || {};
+          const files = res.deleted_files ?? 0;
+          const dirs = res.deleted_dirs ?? 0;
+          const mb = ((res.deleted_bytes ?? 0) / (1024 * 1024)).toFixed(2);
+          this.notify(
+            `Cleared tmp folder: removed ${files} file(s), ${dirs} dir(s) (${mb} MB).`
+          );
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  _connectWebSocket() {
+    const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const wsUrl = `${wsProto}//${window.location.host}/ws`;
+    this._setWsStatus("WS: Connecting...", "pill-warn", false);
+
+    const ws = new WebSocket(wsUrl);
+    this._ws = ws;
+
+    ws.addEventListener("open", () => {
+      this._reconnectDelayMs = 1000;
+      this._setWsStatus("WS: Connected", "pill-ok", true);
+    });
+
+    ws.addEventListener("message", (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        this._handleServerMessage(msg);
+      } catch (err) {
+        console.error("Invalid WebSocket message:", err);
+      }
+    });
+
+    ws.addEventListener("close", () => {
+      if (this._ws === ws) {
+        this._ws = null;
+      }
+      this._setWsStatus("WS: Reconnecting...", "pill-err", false);
+      setTimeout(() => this._connectWebSocket(), this._reconnectDelayMs);
+      this._reconnectDelayMs = Math.min(this._reconnectDelayMs * 2, 10000);
+    });
+
+    ws.addEventListener("error", () => {
+      ws.close();
+    });
+  }
+
+  async pollHealth() {
+    try {
+      const res = await fetch("/api/health", { cache: "no-store" });
+      const data = await res.json();
+      const browserTxt = data.browser_alive ? "Firefox OK" : "Firefox Down";
+      const ok = res.ok && data.status === "ok";
+      this.health = {
+        label: `Health: ${String(data.status || "unknown").toUpperCase()} (${browserTxt})`,
+        cssClass: ok ? "pill-ok" : "pill-warn",
+        data,
+      };
+      this._emit("health", this.health);
+      this._updateRuntimeState(data);
+    } catch {
+      this.health = {
+        label: "Health: Unreachable",
+        cssClass: "pill-err",
+        data: null,
+      };
+      this._emit("health", this.health);
+    }
+  }
+
+  start() {
+    if (this._started) return;
+    this._started = true;
+
+    this._connectWebSocket();
+    this.pollHealth();
+
+    setInterval(() => {
+      if (this.isWsOpen()) {
+        this._ws.send(JSON.stringify({ type: "ping" }));
+      }
+    }, 25000);
+
+    setInterval(() => this.pollHealth(), 10000);
+  }
+}

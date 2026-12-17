@@ -1,694 +1,515 @@
+import { ControlStore } from "./store.js";
+import {
+  CommandsPanel,
+  LogsPanel,
+  NoVncPanel,
+  PANEL_DEFINITIONS,
+  QueuePanel,
+  WorkspaceWatermark,
+} from "./panels.js";
+
+const LAYOUT_STORAGE_KEY = "mex_puppet_dockview_layout_v1";
+const SAVE_DEBOUNCE_MS = 180;
+
+const dockviewModule = window["dockview-core"];
+if (!dockviewModule || typeof dockviewModule.createDockview !== "function") {
+  throw new Error("dockview-core failed to load.");
+}
+
+const { createDockview, themeCatppuccinMochaSpaced } = dockviewModule;
+
+const dockviewRoot = document.getElementById("dockview-root");
 const wsBadge = document.getElementById("ws-badge");
 const healthBadge = document.getElementById("health-badge");
-const baseDirText = document.getElementById("base-dir-text");
-const activeSubdirText = document.getElementById("active-subdir-text");
-const retryAttemptsText = document.getElementById("retry-attempts-text");
-const subdirForm = document.getElementById("subdir-form");
-const subdirInput = document.getElementById("subdir-input");
-const resetDirBtn = document.getElementById("reset-dir-btn");
-const retryForm = document.getElementById("retry-form");
-const retryAttemptsInput = document.getElementById("retry-attempts-input");
-const feedbackBanner = document.getElementById("feedback-banner");
-const chooseYearInput = document.getElementById("choose-year-input");
-const chooseYearBtn = document.getElementById("choose-year-btn");
-const invDateInput = document.getElementById("inv-date-input");
-const exportInvBtn = document.getElementById("export-inv-btn");
-const telegramMsgForm = document.getElementById("telegram-msg-form");
-const telegramMsgInput = document.getElementById("telegram-msg-input");
-const clearOnErrForm = document.getElementById("clear-on-err-form");
-const clearOnErrCountInput = document.getElementById("clear-on-err-count-input");
-const batchInvForm = document.getElementById("batch-inv-form");
-const batchFromDate = document.getElementById("batch-from-date");
-const batchToDate = document.getElementById("batch-to-date");
-const batchStepDays = document.getElementById("batch-step-days");
-const batchEnqueueBtn = document.getElementById("batch-enqueue-btn");
-const batchPreview = document.getElementById("batch-preview");
-const runningJobEl = document.getElementById("running-job");
-const pendingCountEl = document.getElementById("pending-count");
-const pendingListEl = document.getElementById("pending-list");
-const historyCountEl = document.getElementById("history-count");
-const historyListEl = document.getElementById("history-list");
-const refreshQueueBtn = document.getElementById("refresh-queue-btn");
-const clearQueueBtn = document.getElementById("clear-queue-btn");
-const logConsole = document.getElementById("log-console");
-const autoscrollCheckbox = document.getElementById("autoscroll-checkbox");
-const clearLogsBtn = document.getElementById("clear-logs-btn");
-const toggleVncBtn = document.getElementById("toggle-vnc-btn");
-const closeVncBtn = document.getElementById("close-vnc-btn");
-const vncSection = document.getElementById("vnc-section");
-const vncFrame = document.getElementById("vnc-frame");
 const duckdbLink = document.getElementById("duckdb-link");
 const dashLink = document.getElementById("dash-link");
+const placementSelect = document.getElementById("placement-select");
+const dockEdgeSelect = document.getElementById("dock-edge-select");
+const floatActiveBtn = document.getElementById("float-active-btn");
+const maximizeActiveBtn = document.getElementById("maximize-active-btn");
+const presetSelect = document.getElementById("preset-select");
+const resetLayoutBtn = document.getElementById("reset-layout-btn");
+const clearLayoutBtn = document.getElementById("clear-layout-btn");
+const toastContainer = document.getElementById("toast-container");
+const panelToggleButtons = [...document.querySelectorAll(".panel-toggle-btn")];
 
-const MAX_LOG_ENTRIES = 600;
-let ws = null;
-let reconnectDelayMs = 1000;
-let requestCounter = 0;
-let feedbackTimer = null;
-let logEntries = [];
-let currentRunningJob = null;
-
-// Initialize date/year pickers to today & DuckDB UI / Dash links
-const now = new Date();
-const todayIso = now.toISOString().slice(0, 10);
-chooseYearInput.value = String(now.getFullYear());
-invDateInput.value = todayIso;
-batchFromDate.value = todayIso;
-batchToDate.value = todayIso;
+// Dynamic port-aware DuckDB & Dash URLs
 const currentPort = window.location.port ? `:${window.location.port}` : "";
 duckdbLink.href = `${window.location.protocol}//duckdb.localhost${currentPort}/`;
 dashLink.href = `${window.location.protocol}//dash.localhost${currentPort}/?api=http`;
 
-function buildDateRange(fromStr, toStr, stepDays) {
-  const isoPattern = /^(\d{4})-(\d{2})-(\d{2})$/;
-  const mFrom = isoPattern.exec(fromStr);
-  const mTo = isoPattern.exec(toStr);
-  if (!mFrom || !mTo) {
-    return { error: "Select valid From and To dates." };
+const store = new ControlStore();
+
+// Toast notifications (floating so layout height never shifts)
+function showToast(message, isError = false) {
+  const el = document.createElement("div");
+  el.className = `toast ${isError ? "toast-err" : "toast-ok"}`;
+  el.textContent = message;
+  toastContainer.append(el);
+  while (toastContainer.children.length > 4) {
+    toastContainer.removeChild(toastContainer.firstChild);
   }
-  if (!Number.isInteger(stepDays) || stepDays < 1) {
-    return { error: "Step (days) must be a positive integer (>= 1)." };
-  }
-  const startMs = Date.UTC(Number(mFrom[1]), Number(mFrom[2]) - 1, Number(mFrom[3]));
-  const endMs = Date.UTC(Number(mTo[1]), Number(mTo[2]) - 1, Number(mTo[3]));
-  if (startMs > endMs) {
-    return { error: `From date (${fromStr}) must be on or before To date (${toStr}).` };
-  }
-  const dayMs = 24 * 60 * 60 * 1000;
-  const dates = [];
-  for (let ms = startMs; ms <= endMs; ms += stepDays * dayMs) {
-    dates.push(new Date(ms).toISOString().slice(0, 10));
-  }
-  return { dates };
+  setTimeout(() => {
+    el.classList.add("toast-fade");
+    setTimeout(() => el.remove(), 220);
+  }, 4500);
 }
 
-function updateBatchPreview() {
-  const rawStep = batchStepDays.value.trim();
-  const step = Number.parseInt(rawStep, 10);
-  const validStep = Number.isInteger(step) && String(step) === rawStep ? step : NaN;
-  const res = buildDateRange(batchFromDate.value.trim(), batchToDate.value.trim(), validStep);
-  if (res.error) {
-    batchPreview.textContent = res.error;
-    batchPreview.className = "batch-preview batch-preview-err";
-    batchEnqueueBtn.disabled = true;
-    return res;
+store.subscribe("ws", (wsStatus) => {
+  wsBadge.textContent = wsStatus.label;
+  wsBadge.className = `pill ${wsStatus.cssClass}`;
+});
+
+store.subscribe("health", (health) => {
+  healthBadge.textContent = health.label;
+  healthBadge.className = `pill ${health.cssClass}`;
+});
+
+store.subscribe("feedback", ({ message, isError }) => {
+  showToast(message, isError);
+});
+
+let api = null;
+let isRestoringLayout = false;
+let saveTimer = null;
+
+function persistLayoutNow() {
+  if (!api || isRestoringLayout) return;
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
   }
-  const list = res.dates;
-  const previewDates =
-    list.length <= 6
-      ? list.join(", ")
-      : `${list.slice(0, 3).join(", ")}, ..., ${list.slice(-2).join(", ")}`;
-  batchPreview.textContent = `Will enqueue ${list.length} export_inventario command(s): ${previewDates}`;
-  batchPreview.className = "batch-preview";
-  batchEnqueueBtn.disabled = false;
-  return res;
-}
-
-function showFeedback(message, isError = false) {
-  feedbackBanner.textContent = message;
-  feedbackBanner.className = `feedback ${isError ? "feedback-err" : "feedback-ok"}`;
-  if (feedbackTimer) {
-    clearTimeout(feedbackTimer);
-  }
-  feedbackTimer = setTimeout(() => {
-    feedbackBanner.classList.add("hidden");
-  }, 5000);
-}
-
-function setWsStatus(label, cssClass) {
-  wsBadge.textContent = label;
-  wsBadge.className = `pill ${cssClass}`;
-}
-
-function formatTime(isoStr) {
-  if (!isoStr) return "";
   try {
-    return new Date(isoStr).toLocaleTimeString("it-IT", { hour12: false });
-  } catch {
-    return isoStr;
+    const serialized = api.toJSON();
+    localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(serialized));
+  } catch (err) {
+    console.warn("Failed to save dockview layout to localStorage:", err);
   }
 }
 
-function formatDuration(startIso, endIso) {
-  if (!startIso) return "";
-  const start = new Date(startIso).getTime();
-  const end = endIso ? new Date(endIso).getTime() : Date.now();
-  const secs = Math.max(0, Math.floor((end - start) / 1000));
-  const m = Math.floor(secs / 60);
-  const s = secs % 60;
-  return m > 0 ? `${m}m ${s}s` : `${s}s`;
-}
-
-function formatParams(params) {
-  if (!params || typeof params !== "object") return "";
-  const entries = Object.entries(params).filter(([, v]) => v !== null && v !== undefined && v !== "");
-  if (!entries.length) return "";
-  return entries
-    .map(([k, v]) => {
-      const str = String(v);
-      const display = str.length > 60 ? `${str.slice(0, 57)}...` : str;
-      return `${k}=${display}`;
-    })
-    .join(", ");
-}
-
-function updateState(state) {
-  if (!state) return;
-  if (state.base_download_dir) {
-    baseDirText.textContent = state.base_download_dir;
+function schedulePersistLayout() {
+  if (!api || isRestoringLayout) return;
+  if (saveTimer) {
+    clearTimeout(saveTimer);
   }
-  if (state.download_subdir) {
-    activeSubdirText.textContent = state.download_subdir;
-    if (document.activeElement !== subdirInput) {
-      subdirInput.value = state.download_subdir;
+  saveTimer = setTimeout(persistLayoutNow, SAVE_DEBOUNCE_MS);
+}
+
+function isValidSerializedLayout(data) {
+  if (!data || typeof data !== "object") return false;
+  if (!data.grid || typeof data.grid !== "object") return false;
+  if (!data.panels || typeof data.panels !== "object") return false;
+  for (const panelState of Object.values(data.panels)) {
+    if (!panelState || typeof panelState !== "object") return false;
+    const comp = panelState.contentComponent;
+    if (typeof comp !== "string" || !PANEL_DEFINITIONS[comp]) {
+      return false;
     }
   }
-  if (typeof state.retry_attempts === "number") {
-    retryAttemptsText.textContent = String(state.retry_attempts);
-    if (document.activeElement !== retryAttemptsInput) {
-      retryAttemptsInput.value = String(state.retry_attempts);
-    }
-  }
-}
-
-function renderRunningJob() {
-  const job = currentRunningJob;
-  if (!job) {
-    runningJobEl.className = "empty-state";
-    runningJobEl.textContent = "Idle — no command running";
-    return;
-  }
-
-  runningJobEl.className = "job-item job-item-running";
-  runningJobEl.innerHTML = "";
-
-  const main = document.createElement("div");
-  main.className = "job-main";
-
-  const title = document.createElement("div");
-  title.className = "job-title";
-  const badge = document.createElement("span");
-  badge.className = "status-badge status-running";
-  badge.textContent = "running";
-  const name = document.createElement("span");
-  name.textContent = job.cmd;
-  const idCode = document.createElement("code");
-  idCode.textContent = job.job_id;
-  title.append(badge, name, idCode);
-
-  const meta = document.createElement("div");
-  meta.className = "job-meta";
-  const paramStr = formatParams(job.params);
-  const attemptStr =
-    job.max_attempts && job.max_attempts > 1
-      ? `attempt ${job.attempts || 1}/${job.max_attempts}`
-      : "";
-  const elapsed = formatDuration(job.started_at, null);
-  meta.textContent = [paramStr, attemptStr, elapsed ? `elapsed ${elapsed}` : ""].filter(Boolean).join(" · ");
-
-  main.append(title, meta);
-  runningJobEl.append(main);
-}
-
-function createJobListItem(job, cancellable) {
-  const li = document.createElement("li");
-  li.className = "job-item";
-
-  const main = document.createElement("div");
-  main.className = "job-main";
-
-  const title = document.createElement("div");
-  title.className = "job-title";
-
-  const badge = document.createElement("span");
-  badge.className = `status-badge status-${job.status}`;
-  badge.textContent = job.status;
-
-  const name = document.createElement("span");
-  name.textContent = job.cmd;
-
-  const idCode = document.createElement("code");
-  idCode.textContent = job.job_id;
-
-  title.append(badge, name, idCode);
-  main.append(title);
-
-  const metaParts = [];
-  const paramStr = formatParams(job.params);
-  if (paramStr) metaParts.push(paramStr);
-  if (job.max_attempts && job.max_attempts > 1 && job.attempts) {
-    metaParts.push(`attempts ${job.attempts}/${job.max_attempts}`);
-  }
-  if (job.started_at && job.finished_at) {
-    metaParts.push(`duration ${formatDuration(job.started_at, job.finished_at)}`);
-  } else if (job.created_at) {
-    metaParts.push(`queued ${formatTime(job.created_at)}`);
-  }
-  if (metaParts.length) {
-    const meta = document.createElement("div");
-    meta.className = "job-meta";
-    meta.textContent = metaParts.join(" · ");
-    main.append(meta);
-  }
-
-  if (job.error) {
-    const errEl = document.createElement("div");
-    errEl.className = "job-error";
-    errEl.textContent = job.error;
-    main.append(errEl);
-  }
-
-  li.append(main);
-
-  if (cancellable) {
-    const cancelBtn = document.createElement("button");
-    cancelBtn.type = "button";
-    cancelBtn.className = "btn btn-danger btn-sm";
-    cancelBtn.textContent = "Cancel";
-    cancelBtn.addEventListener("click", () => cancelJob(job.job_id));
-    li.append(cancelBtn);
-  }
-
-  return li;
-}
-
-function renderQueue(queue) {
-  if (!queue) return;
-  currentRunningJob = queue.current || null;
-  renderRunningJob();
-
-  const pending = Array.isArray(queue.pending) ? queue.pending : [];
-  pendingCountEl.textContent = String(pending.length);
-  pendingListEl.innerHTML = "";
-  if (!pending.length) {
-    const empty = document.createElement("li");
-    empty.className = "empty-state";
-    empty.textContent = "No pending commands";
-    pendingListEl.append(empty);
-  } else {
-    for (const job of pending) {
-      pendingListEl.append(createJobListItem(job, true));
-    }
-  }
-  clearQueueBtn.disabled = pending.length === 0;
-
-  const history = Array.isArray(queue.history) ? queue.history : [];
-  historyCountEl.textContent = String(history.length);
-  historyListEl.innerHTML = "";
-  if (!history.length) {
-    const empty = document.createElement("li");
-    empty.className = "empty-state";
-    empty.textContent = "No completed commands yet";
-    historyListEl.append(empty);
-  } else {
-    for (const job of history.slice(0, 30)) {
-      historyListEl.append(createJobListItem(job, false));
-    }
-  }
-}
-
-function activeLevels() {
-  const selected = new Set();
-  document.querySelectorAll(".lvl-filter:checked").forEach((el) => selected.add(el.value));
-  return selected;
-}
-
-function createLogElement(entry) {
-  const row = document.createElement("div");
-  const level = (entry.level || "info").toLowerCase();
-  row.className = `log-line lvl-${level}`;
-
-  const ts = document.createElement("span");
-  ts.className = "log-ts";
-  ts.textContent = formatTime(entry.ts);
-
-  const lvl = document.createElement("span");
-  lvl.className = "log-lvl";
-  lvl.textContent = level.toUpperCase();
-
-  row.append(ts, lvl);
-
-  if (entry.job_id) {
-    const jobTag = document.createElement("span");
-    jobTag.className = "log-job";
-    jobTag.textContent = `[${entry.job_id.slice(0, 8)}]`;
-    row.append(jobTag);
-  }
-
-  const msg = document.createElement("span");
-  msg.className = "log-msg";
-  msg.textContent = entry.message || "";
-  row.append(msg);
-
-  return row;
-}
-
-function appendLog(entry) {
-  logEntries.push(entry);
-  if (logEntries.length > MAX_LOG_ENTRIES) {
-    logEntries = logEntries.slice(-MAX_LOG_ENTRIES);
-  }
-  const level = (entry.level || "info").toLowerCase();
-  if (!activeLevels().has(level)) return;
-
-  logConsole.append(createLogElement(entry));
-  while (logConsole.children.length > MAX_LOG_ENTRIES) {
-    logConsole.removeChild(logConsole.firstChild);
-  }
-  if (autoscrollCheckbox.checked) {
-    logConsole.scrollTop = logConsole.scrollHeight;
-  }
-}
-
-function rerenderLogs() {
-  const allowed = activeLevels();
-  logConsole.innerHTML = "";
-  for (const entry of logEntries) {
-    const level = (entry.level || "info").toLowerCase();
-    if (allowed.has(level)) {
-      logConsole.append(createLogElement(entry));
-    }
-  }
-  if (autoscrollCheckbox.checked) {
-    logConsole.scrollTop = logConsole.scrollHeight;
-  }
-}
-
-function sendCommand(cmd, params = {}, requestPrefix = "ui") {
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    showFeedback("WebSocket is not connected yet.", true);
-    return false;
-  }
-  requestCounter += 1;
-  const payload = {
-    type: "command",
-    request_id: `${requestPrefix}-${requestCounter}`,
-    cmd,
-    params,
-  };
-  ws.send(JSON.stringify(payload));
   return true;
 }
 
-function handleServerMessage(msg) {
-  switch (msg.type) {
-    case "snapshot":
-      updateState(msg.state);
-      renderQueue(msg.queue);
-      logEntries = Array.isArray(msg.logs) ? msg.logs.slice(-MAX_LOG_ENTRIES) : [];
-      rerenderLogs();
-      break;
-    case "queue_updated":
-      renderQueue(msg);
-      break;
-    case "state_updated":
-      updateState(msg);
-      break;
-    case "log":
-      appendLog(msg);
-      break;
-    case "ack":
-      if (msg.job && (!msg.request_id || !String(msg.request_id).startsWith("batch-"))) {
-        showFeedback(`Queued '${msg.job.cmd}' (${msg.job.job_id})`);
+const EDGE_DEFAULTS = {
+  left: { id: "edge-left", initialSize: 380, minimumSize: 220 },
+  right: { id: "edge-right", initialSize: 380, minimumSize: 220 },
+  bottom: { id: "edge-bottom", initialSize: 260, minimumSize: 150 },
+};
+
+function ensureEdgeGroup(position, { collapsed = true } = {}) {
+  const existing = api.getEdgeGroup(position);
+  if (existing) {
+    return existing;
+  }
+  const cfg = EDGE_DEFAULTS[position] || EDGE_DEFAULTS.left;
+  return api.addEdgeGroup(position, {
+    id: cfg.id,
+    initialSize: cfg.initialSize,
+    minimumSize: cfg.minimumSize,
+    collapsed,
+    autoHide: true,
+    autoReveal: true,
+  });
+}
+
+function dockPanelToEdge(panel, position, { collapse = true } = {}) {
+  if (!panel || !api) return;
+  const edgeApi = ensureEdgeGroup(position, { collapsed: collapse });
+  const edgeGroup = api.getGroup(edgeApi.id);
+  if (!edgeGroup) return;
+  if (panel.group !== edgeGroup) {
+    panel.api.moveTo({ group: edgeGroup });
+  }
+  if (collapse) {
+    edgeApi.collapse();
+  }
+  syncToolbarState();
+  schedulePersistLayout();
+}
+
+function addOrFocusPanel(panelKey, explicitMode = null) {
+  const def = PANEL_DEFINITIONS[panelKey];
+  if (!def || !api) return null;
+
+  const existing = api.getPanel(def.id);
+  if (existing) {
+    existing.api.setActive();
+    existing.focus();
+    return existing;
+  }
+
+  const mode = explicitMode || placementSelect.value || "right";
+  const options = {
+    id: def.id,
+    component: def.component,
+    title: def.title,
+  };
+
+  if (mode.startsWith("edge-")) {
+    const edgePos = mode.slice("edge-".length);
+    const edgeApi = ensureEdgeGroup(edgePos, { collapsed: true });
+    options.position = {
+      referenceGroup: edgeApi.id,
+      direction: "within",
+    };
+    const panel = api.addPanel(options);
+    edgeApi.collapse();
+    return panel;
+  }
+
+  if (mode === "floating") {
+    const width = Math.max(420, Math.min(720, Math.round(api.width * 0.5)));
+    const height = Math.max(320, Math.min(540, Math.round(api.height * 0.6)));
+    options.floating = {
+      width,
+      height,
+      x: Math.max(24, Math.round((api.width - width) / 2)),
+      y: Math.max(24, Math.round((api.height - height) / 2)),
+    };
+  } else if (api.groups.length > 0) {
+    const refGroup = api.activeGroup || api.groups[0];
+    options.position = {
+      referenceGroup: refGroup,
+      direction: mode,
+    };
+  }
+
+  return api.addPanel(options);
+}
+
+function applyPresetLayout(presetName, persist = true) {
+  if (!api) return;
+  isRestoringLayout = true;
+  try {
+    api.clear();
+    const { commands, queue, logs, novnc } = PANEL_DEFINITIONS;
+
+    if (presetName === "grid") {
+      const cmdPanel = api.addPanel({
+        id: commands.id,
+        component: commands.component,
+        title: commands.title,
+      });
+      const vncPanel = api.addPanel({
+        id: novnc.id,
+        component: novnc.component,
+        title: novnc.title,
+        position: { referencePanel: cmdPanel, direction: "right" },
+      });
+      api.addPanel({
+        id: queue.id,
+        component: queue.component,
+        title: queue.title,
+        position: { referencePanel: cmdPanel, direction: "below" },
+      });
+      api.addPanel({
+        id: logs.id,
+        component: logs.component,
+        title: logs.title,
+        position: { referencePanel: vncPanel, direction: "below" },
+      });
+      cmdPanel.api.setActive();
+    } else if (presetName === "tabs-novnc") {
+      const cmdPanel = api.addPanel({
+        id: commands.id,
+        component: commands.component,
+        title: commands.title,
+      });
+      api.addPanel({
+        id: queue.id,
+        component: queue.component,
+        title: queue.title,
+        inactive: true,
+        position: { referencePanel: cmdPanel, direction: "within" },
+      });
+      api.addPanel({
+        id: logs.id,
+        component: logs.component,
+        title: logs.title,
+        inactive: true,
+        position: { referencePanel: cmdPanel, direction: "within" },
+      });
+      const vncPanel = api.addPanel({
+        id: novnc.id,
+        component: novnc.component,
+        title: novnc.title,
+        position: { referencePanel: cmdPanel, direction: "right" },
+      });
+      if (api.width > 0) {
+        cmdPanel.group.api.setSize({ width: Math.round(api.width * 0.42) });
+        vncPanel.group.api.setSize({ width: Math.round(api.width * 0.58) });
       }
-      break;
-    case "error":
-      showFeedback(msg.message || "Command error", true);
-      break;
-    case "job_event":
-      if (msg.event === "failed" && msg.job) {
-        showFeedback(`Command '${msg.job.cmd}' failed: ${msg.job.error || "unknown error"}`, true);
-      } else if (msg.event === "completed" && msg.job && msg.job.cmd === "reopen_browser") {
-        const reopened = Boolean(msg.job.result && msg.job.result.reopened);
-        showFeedback(reopened ? "Firefox browser reopened." : "Firefox browser was already open.");
-        pollHealth();
-      } else if (msg.event === "completed" && msg.job && msg.job.cmd === "set_retry_attempts") {
-        const n = msg.job.result && msg.job.result.retry_attempts;
-        showFeedback(`Retry attempts set to ${n}`);
-      } else if (msg.event === "completed" && msg.job && msg.job.cmd === "send_telegram_message") {
-        showFeedback("Telegram message sent.");
-      } else if (msg.event === "completed" && msg.job && msg.job.cmd === "clear_queue_on_error") {
-        const res = msg.job.result || {};
-        if (res.triggered) {
-          showFeedback(
-            `Error guard triggered: removed ${res.removed_count ?? 0} pending command(s), ${res.remaining_count ?? 0} remaining.`
-          );
-        } else {
-          showFeedback("Error guard skipped: last executed command did not fail.");
-        }
-      } else if (msg.event === "completed" && msg.job && msg.job.cmd === "clear_tmp_dir") {
-        const res = msg.job.result || {};
-        const files = res.deleted_files ?? 0;
-        const dirs = res.deleted_dirs ?? 0;
-        const mb = ((res.deleted_bytes ?? 0) / (1024 * 1024)).toFixed(2);
-        showFeedback(`Cleared tmp folder: removed ${files} file(s), ${dirs} dir(s) (${mb} MB).`);
+      cmdPanel.api.setActive();
+    } else if (presetName === "edge-left-novnc") {
+      const vncPanel = api.addPanel({
+        id: novnc.id,
+        component: novnc.component,
+        title: novnc.title,
+      });
+      const leftEdge = ensureEdgeGroup("left", { collapsed: true });
+      api.addPanel({
+        id: commands.id,
+        component: commands.component,
+        title: commands.title,
+        position: { referenceGroup: leftEdge.id, direction: "within" },
+      });
+      api.addPanel({
+        id: queue.id,
+        component: queue.component,
+        title: queue.title,
+        inactive: true,
+        position: { referenceGroup: leftEdge.id, direction: "within" },
+      });
+      leftEdge.collapse();
+
+      const bottomEdge = ensureEdgeGroup("bottom", { collapsed: true });
+      api.addPanel({
+        id: logs.id,
+        component: logs.component,
+        title: logs.title,
+        position: { referenceGroup: bottomEdge.id, direction: "within" },
+      });
+      bottomEdge.collapse();
+
+      vncPanel.api.setActive();
+    } else if (presetName === "all-tabs") {
+      const cmdPanel = api.addPanel({
+        id: commands.id,
+        component: commands.component,
+        title: commands.title,
+      });
+      for (const def of [queue, logs, novnc]) {
+        api.addPanel({
+          id: def.id,
+          component: def.component,
+          title: def.title,
+          inactive: true,
+          position: { referencePanel: cmdPanel, direction: "within" },
+        });
       }
-      break;
-    default:
-      break;
+      cmdPanel.api.setActive();
+    } else {
+      // Default Workspace: top 3-column split (Commands | Queue | noVNC), bottom full-width Logs
+      const cmdPanel = api.addPanel({
+        id: commands.id,
+        component: commands.component,
+        title: commands.title,
+      });
+      const logsPanel = api.addPanel({
+        id: logs.id,
+        component: logs.component,
+        title: logs.title,
+        position: { referencePanel: cmdPanel, direction: "below" },
+      });
+      const queuePanel = api.addPanel({
+        id: queue.id,
+        component: queue.component,
+        title: queue.title,
+        position: { referencePanel: cmdPanel, direction: "right" },
+      });
+      const vncPanel = api.addPanel({
+        id: novnc.id,
+        component: novnc.component,
+        title: novnc.title,
+        position: { referencePanel: queuePanel, direction: "right" },
+      });
+      if (api.height > 0) {
+        logsPanel.group.api.setSize({ height: Math.max(190, Math.round(api.height * 0.27)) });
+      }
+      if (api.width > 0) {
+        cmdPanel.group.api.setSize({ width: Math.round(api.width * 0.33) });
+        queuePanel.group.api.setSize({ width: Math.round(api.width * 0.30) });
+        vncPanel.group.api.setSize({ width: Math.round(api.width * 0.37) });
+      }
+      cmdPanel.api.setActive();
+    }
+  } finally {
+    isRestoringLayout = false;
+  }
+
+  syncToolbarState();
+  if (persist) {
+    persistLayoutNow();
   }
 }
 
-function connectWebSocket() {
-  const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const wsUrl = `${wsProto}//${window.location.host}/ws`;
-  setWsStatus("WS: Connecting...", "pill-warn");
+function syncToolbarState() {
+  if (!api) return;
+  const activePanelId = api.activePanel ? api.activePanel.id : null;
 
-  ws = new WebSocket(wsUrl);
+  for (const btn of panelToggleButtons) {
+    const def = PANEL_DEFINITIONS[btn.dataset.panelKey];
+    const panel = def ? api.getPanel(def.id) : null;
+    btn.classList.toggle("is-open", Boolean(panel));
+    btn.classList.toggle("is-active", Boolean(panel && panel.id === activePanelId));
+  }
 
-  ws.addEventListener("open", () => {
-    reconnectDelayMs = 1000;
-    setWsStatus("WS: Connected", "pill-ok");
-  });
+  const hasActive = Boolean(api.activePanel);
+  dockEdgeSelect.disabled = !hasActive;
+  floatActiveBtn.disabled = !hasActive;
+  maximizeActiveBtn.disabled = !hasActive && !api.hasMaximizedGroup();
 
-  ws.addEventListener("message", (event) => {
+  const isMax = api.hasMaximizedGroup();
+  maximizeActiveBtn.classList.toggle("is-active", isMax);
+  maximizeActiveBtn.textContent = isMax ? "Restore" : "Maximize";
+}
+
+function restoreOrInitLayout() {
+  const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
+  if (raw) {
     try {
-      const msg = JSON.parse(event.data);
-      handleServerMessage(msg);
+      const parsed = JSON.parse(raw);
+      if (isValidSerializedLayout(parsed)) {
+        isRestoringLayout = true;
+        api.fromJSON(parsed);
+        isRestoringLayout = false;
+        syncToolbarState();
+        return;
+      }
     } catch (err) {
-      console.error("Invalid WebSocket message:", err);
+      console.warn("Saved dockview layout is invalid; restoring default layout.", err);
+    } finally {
+      isRestoringLayout = false;
     }
-  });
-
-  ws.addEventListener("close", () => {
-    setWsStatus("WS: Reconnecting...", "pill-err");
-    setTimeout(connectWebSocket, reconnectDelayMs);
-    reconnectDelayMs = Math.min(reconnectDelayMs * 2, 10000);
-  });
-
-  ws.addEventListener("error", () => {
-    ws.close();
-  });
-}
-
-async function pollHealth() {
-  try {
-    const res = await fetch("/api/health", { cache: "no-store" });
-    const data = await res.json();
-    const browserTxt = data.browser_alive ? "Firefox OK" : "Firefox Down";
-    const ok = res.ok && data.status === "ok";
-    healthBadge.textContent = `Health: ${data.status.toUpperCase()} (${browserTxt})`;
-    healthBadge.className = `pill ${ok ? "pill-ok" : "pill-warn"}`;
-    updateState(data);
-  } catch {
-    healthBadge.textContent = "Health: Unreachable";
-    healthBadge.className = "pill pill-err";
+    localStorage.removeItem(LAYOUT_STORAGE_KEY);
   }
+  applyPresetLayout("default", true);
 }
 
-async function refreshQueueViaRest() {
-  try {
-    const res = await fetch("/api/queue", { cache: "no-store" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    renderQueue(data);
-  } catch (err) {
-    showFeedback(`Failed to refresh queue: ${err.message}`, true);
-  }
-}
-
-async function cancelJob(jobId) {
-  try {
-    const res = await fetch(`/api/queue/${encodeURIComponent(jobId)}`, { method: "DELETE" });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.detail || `HTTP ${res.status}`);
+api = createDockview(dockviewRoot, {
+  theme: themeCatppuccinMochaSpaced,
+  defaultRenderer: "always",
+  floatingGroupBounds: "boundedWithinViewport",
+  dockToEdgeGroups: { left: true, right: true, bottom: true },
+  autoHideEdgeGroups: { left: true, right: true, bottom: true },
+  createComponent(options) {
+    switch (options.name) {
+      case "commands":
+        return new CommandsPanel(store);
+      case "queue":
+        return new QueuePanel(store);
+      case "logs":
+        return new LogsPanel(store);
+      case "novnc":
+        return new NoVncPanel(store);
+      default:
+        throw new Error(`Unknown panel component: ${options.name}`);
     }
-    showFeedback(`Cancelled queued job ${jobId}`);
-  } catch (err) {
-    showFeedback(`Cancel failed: ${err.message}`, true);
-  }
-}
+  },
+  createWatermarkComponent() {
+    return new WorkspaceWatermark({
+      onAddPanel: (key) => addOrFocusPanel(key),
+      onResetLayout: () => applyPresetLayout("default", true),
+    });
+  },
+});
 
-async function clearPendingQueue() {
-  try {
-    const res = await fetch("/api/queue", { method: "DELETE" });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.detail || `HTTP ${res.status}`);
-    }
-    showFeedback(`Cleared ${data.cancelled_count ?? 0} pending job(s)`);
-  } catch (err) {
-    showFeedback(`Clear queue failed: ${err.message}`, true);
-  }
-}
+// Track layout changes and toolbar active indicators
+api.onDidLayoutChange(() => {
+  syncToolbarState();
+  schedulePersistLayout();
+});
+api.onDidAddPanel(syncToolbarState);
+api.onDidRemovePanel(syncToolbarState);
+api.onDidActivePanelChange(syncToolbarState);
+api.onDidMaximizedGroupChange(syncToolbarState);
 
-// Event listeners
-document.querySelectorAll("[data-cmd]").forEach((btn) => {
+// Toolbar button handlers
+for (const btn of panelToggleButtons) {
   btn.addEventListener("click", () => {
-    sendCommand(btn.dataset.cmd, {});
+    addOrFocusPanel(btn.dataset.panelKey);
+  });
+}
+
+dockEdgeSelect.addEventListener("change", () => {
+  const pos = dockEdgeSelect.value;
+  dockEdgeSelect.value = "";
+  if (!pos || !api.activePanel) return;
+  dockPanelToEdge(api.activePanel, pos, { collapse: true });
+});
+
+floatActiveBtn.addEventListener("click", () => {
+  const active = api.activePanel;
+  if (!active) return;
+  const width = Math.max(420, Math.min(720, Math.round(api.width * 0.5)));
+  const height = Math.max(320, Math.min(540, Math.round(api.height * 0.6)));
+  api.addFloatingGroup(active, {
+    width,
+    height,
+    x: Math.max(24, Math.round((api.width - width) / 2)),
+    y: Math.max(24, Math.round((api.height - height) / 2)),
   });
 });
 
-chooseYearBtn.addEventListener("click", () => {
-  const raw = chooseYearInput.value.trim();
-  if (!raw) {
-    sendCommand("choose_year", {});
+maximizeActiveBtn.addEventListener("click", () => {
+  if (api.hasMaximizedGroup()) {
+    api.exitMaximizedGroup();
     return;
   }
-  const parsed = Number.parseInt(raw, 10);
-  if (!Number.isInteger(parsed) || parsed < 1900 || parsed > 2100 || String(parsed) !== raw) {
-    showFeedback("Anno must be a 4-digit integer between 1900 and 2100.", true);
-    return;
-  }
-  sendCommand("choose_year", { year: parsed });
-});
-
-exportInvBtn.addEventListener("click", () => {
-  const refDate = invDateInput.value.trim();
-  sendCommand("export_inventario", refDate ? { ref_date: refDate } : {});
-});
-
-telegramMsgForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const message = telegramMsgInput.value;
-  if (!message.trim()) {
-    showFeedback("Telegram message must not be empty.", true);
-    return;
-  }
-  if (message.length > 4096) {
-    showFeedback("Telegram message must not exceed 4096 characters.", true);
-    return;
-  }
-  if (sendCommand("send_telegram_message", { message })) {
-    telegramMsgInput.value = "";
+  if (api.activePanel) {
+    api.maximizeGroup(api.activePanel);
   }
 });
 
-clearOnErrForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const raw = clearOnErrCountInput.value.trim();
-  if (!/^[+-]?\d+$/.test(raw)) {
-    showFeedback("Count must be an integer (>0 remove N, 0 all, <0 keep |N|).", true);
-    return;
-  }
-  const count = Number.parseInt(raw, 10);
-  sendCommand("clear_queue_on_error", { count });
+presetSelect.addEventListener("change", () => {
+  const preset = presetSelect.value;
+  if (!preset) return;
+  applyPresetLayout(preset, true);
+  presetSelect.value = "";
 });
 
-[batchFromDate, batchToDate, batchStepDays].forEach((el) => {
-  el.addEventListener("input", updateBatchPreview);
-  el.addEventListener("change", updateBatchPreview);
+resetLayoutBtn.addEventListener("click", () => {
+  applyPresetLayout("default", true);
+  showToast("Layout reset to default.");
 });
 
-batchInvForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const res = updateBatchPreview();
-  if (res.error || !res.dates || !res.dates.length) {
-    showFeedback(res.error || "Invalid date range.", true);
-    return;
-  }
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    showFeedback("WebSocket is not connected yet.", true);
-    return;
-  }
-  if (
-    res.dates.length > 366 &&
-    !window.confirm(`Enqueue ${res.dates.length} export_inventario commands?`)
-  ) {
-    return;
-  }
-  let sent = 0;
-  for (const refDate of res.dates) {
-    if (sendCommand("export_inventario", { ref_date: refDate }, "batch")) {
-      sent += 1;
+clearLayoutBtn.addEventListener("click", () => {
+  api.clear();
+  syncToolbarState();
+  persistLayoutNow();
+});
+
+// Shield iframes (noVNC) while dragging Dockview split sashes so pointer drag stays smooth
+const clearSashShield = () => document.body.classList.remove("dv-resizing-sash");
+dockviewRoot.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (event.target instanceof Element && event.target.closest(".dv-sash")) {
+      document.body.classList.add("dv-resizing-sash");
     }
+  },
+  true
+);
+window.addEventListener("pointerup", clearSashShield);
+window.addEventListener("pointercancel", clearSashShield);
+window.addEventListener("blur", clearSashShield);
+
+// Flush any debounced layout save before page unload
+window.addEventListener("beforeunload", () => {
+  if (saveTimer) {
+    persistLayoutNow();
   }
-  showFeedback(
-    `Enqueued ${sent} export_inventario command(s): ${res.dates[0]} -> ${res.dates[res.dates.length - 1]}`
-  );
 });
 
-updateBatchPreview();
-
-subdirForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const subdir = subdirInput.value.trim();
-  if (!subdir) return;
-  sendCommand("set_download_subdir", { subdir });
-});
-
-resetDirBtn.addEventListener("click", () => {
-  sendCommand("reset_download_dir", {});
-});
-
-retryForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const raw = retryAttemptsInput.value.trim();
-  const parsed = Number.parseInt(raw, 10);
-  if (!Number.isInteger(parsed) || parsed < 1 || String(parsed) !== raw) {
-    showFeedback("Retry attempts must be a positive integer (>= 1).", true);
-    return;
-  }
-  sendCommand("set_retry_attempts", { retry_attempts: parsed });
-});
-
-refreshQueueBtn.addEventListener("click", refreshQueueViaRest);
-clearQueueBtn.addEventListener("click", clearPendingQueue);
-
-clearLogsBtn.addEventListener("click", () => {
-  logEntries = [];
-  logConsole.innerHTML = "";
-});
-
-document.querySelectorAll(".lvl-filter").forEach((el) => {
-  el.addEventListener("change", rerenderLogs);
-});
-
-function setVncVisible(visible) {
-  if (visible) {
-    vncSection.classList.remove("hidden");
-    if (!vncFrame.src) {
-      vncFrame.src = "/vnc.html?autoconnect=true&resize=scale";
-    }
-    toggleVncBtn.textContent = "Hide Embedded noVNC";
-  } else {
-    vncSection.classList.add("hidden");
-    toggleVncBtn.textContent = "Show Embedded noVNC";
-  }
-}
-
-toggleVncBtn.addEventListener("click", () => {
-  setVncVisible(vncSection.classList.contains("hidden"));
-});
-
-closeVncBtn.addEventListener("click", () => setVncVisible(false));
-
-// Keep elapsed timer ticking for active job
-setInterval(() => {
-  if (currentRunningJob) {
-    renderRunningJob();
-  }
-}, 1000);
-
-// Periodic heartbeat & health check
-setInterval(() => {
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ type: "ping" }));
-  }
-}, 25000);
-
-setInterval(pollHealth, 10000);
-
-connectWebSocket();
-pollHealth();
+// Restore saved layout (or initialize default) after container lays out, then start live store
+restoreOrInitLayout();
+store.start();

@@ -7,233 +7,93 @@
   <link rel="stylesheet" href="/assets/control.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-left">
+  <header class="topbar" role="banner">
+    <div class="topbar-section topbar-brand">
       <a class="brand" href="/">mex-puppet</a>
-      <span class="subtitle">Control Panel</span>
       <span id="ws-badge" class="pill pill-warn">WS: Connecting...</span>
       <span id="health-badge" class="pill pill-muted">Health: Checking...</span>
     </div>
-    <nav class="topbar-links">
-      <a href="/vnc.html?autoconnect=true" target="_blank" rel="noopener">noVNC</a>
+
+    <div class="topbar-section layout-toolbar" role="toolbar" aria-label="Tab and Panel Layout Builder">
+      <div class="toolbar-group" aria-label="Panels">
+        <button class="tool-btn panel-toggle-btn" type="button" data-panel-key="commands" title="Open or focus Enqueue Commands panel">
+          <span class="panel-dot" aria-hidden="true"></span>
+          <span>Commands</span>
+        </button>
+        <button class="tool-btn panel-toggle-btn" type="button" data-panel-key="queue" title="Open or focus Queue &amp; Status panel">
+          <span class="panel-dot" aria-hidden="true"></span>
+          <span>Queue</span>
+        </button>
+        <button class="tool-btn panel-toggle-btn" type="button" data-panel-key="logs" title="Open or focus Live Logs panel">
+          <span class="panel-dot" aria-hidden="true"></span>
+          <span>Logs</span>
+        </button>
+        <button class="tool-btn panel-toggle-btn" type="button" data-panel-key="novnc" title="Open or focus noVNC panel">
+          <span class="panel-dot" aria-hidden="true"></span>
+          <span>noVNC</span>
+        </button>
+      </div>
+
+      <span class="toolbar-sep" aria-hidden="true"></span>
+
+      <div class="toolbar-group" aria-label="Placement Mode">
+        <label class="toolbar-select-wrap" title="Where newly opened panels are placed relative to the active group">
+          <span class="toolbar-label">Add</span>
+          <select id="placement-select" class="toolbar-select">
+            <option value="right">Split Right</option>
+            <option value="below">Split Below</option>
+            <option value="within">As Tab</option>
+            <option value="left">Split Left</option>
+            <option value="above">Split Above</option>
+            <option value="floating">Floating</option>
+            <option value="edge-left">Left Edge (Collapsed)</option>
+            <option value="edge-right">Right Edge (Collapsed)</option>
+            <option value="edge-bottom">Bottom Edge (Collapsed)</option>
+          </select>
+        </label>
+        <label class="toolbar-select-wrap" title="Move active panel into a collapsed edge sidebar">
+          <select id="dock-edge-select" class="toolbar-select" aria-label="Dock active panel to edge">
+            <option value="" selected disabled>Dock Edge...</option>
+            <option value="left">Left Edge (Collapsed)</option>
+            <option value="right">Right Edge (Collapsed)</option>
+            <option value="bottom">Bottom Edge (Collapsed)</option>
+          </select>
+        </label>
+        <button id="float-active-btn" class="tool-btn" type="button" title="Pop active panel into a floating window">Float</button>
+        <button id="maximize-active-btn" class="tool-btn" type="button" title="Maximize or restore active panel group">Maximize</button>
+      </div>
+
+      <span class="toolbar-sep" aria-hidden="true"></span>
+
+      <div class="toolbar-group" aria-label="Layout Presets">
+        <label class="toolbar-select-wrap" title="Apply a tab and panel layout preset">
+          <span class="toolbar-label">Layout</span>
+          <select id="preset-select" class="toolbar-select">
+            <option value="" selected disabled>Presets...</option>
+            <option value="default">Default Workspace</option>
+            <option value="grid">2&times;2 Grid</option>
+            <option value="tabs-novnc">Tabs + noVNC</option>
+            <option value="edge-left-novnc">Left Collapsed + noVNC</option>
+            <option value="all-tabs">Single Tab Group</option>
+          </select>
+        </label>
+        <button id="reset-layout-btn" class="tool-btn" type="button" title="Reset to default layout">Reset</button>
+        <button id="clear-layout-btn" class="tool-btn tool-btn-danger" type="button" title="Close all panels to build a custom layout from scratch">Clear</button>
+      </div>
+    </div>
+
+    <nav class="topbar-section topbar-links" aria-label="External Services">
       <a href="/webdav/" target="_blank" rel="noopener">WebDAV</a>
-      <a href="/webdav/tmp/" target="_blank" rel="noopener">WebDAV Tmp</a>
-      <a id="duckdb-link" href="http://duckdb.localhost:8080/" target="_blank" rel="noopener">DuckDB UI</a>
+      <a href="/webdav/tmp/" target="_blank" rel="noopener">Tmp</a>
+      <a id="duckdb-link" href="http://duckdb.localhost:8080/" target="_blank" rel="noopener">DuckDB</a>
       <a id="dash-link" href="http://dash.localhost:8080/?api=http" target="_blank" rel="noopener">Dash</a>
-      <button id="toggle-vnc-btn" class="btn btn-secondary btn-sm" type="button">Show Embedded noVNC</button>
     </nav>
   </header>
 
-  <main class="layout">
-    <section class="card dir-bar">
-      <div class="dir-meta">
-        <span class="label">Base Dir:</span>
-        <code id="base-dir-text">—</code>
-        <span class="label">Active Subdir:</span>
-        <code id="active-subdir-text">—</code>
-        <span class="label">Retry Attempts:</span>
-        <code id="retry-attempts-text">1</code>
-      </div>
-      <div class="dir-forms">
-        <form id="subdir-form" class="dir-form">
-          <input
-            id="subdir-input"
-            type="text"
-            placeholder="e.g. 2026-12-13 or batch/weekly"
-            autocomplete="off"
-            required
-          >
-          <button class="btn btn-primary btn-sm" type="submit">Set Folder</button>
-          <button id="reset-dir-btn" class="btn btn-secondary btn-sm" type="button">Reset Today</button>
-        </form>
-        <form id="retry-form" class="retry-form">
-          <label class="inline-field">
-            <span>Retry attempts</span>
-            <input
-              id="retry-attempts-input"
-              type="number"
-              min="1"
-              step="1"
-              value="1"
-              required
-            >
-          </label>
-          <button class="btn btn-primary btn-sm" type="submit">Set Retries</button>
-        </form>
-      </div>
-      <div id="feedback-banner" class="feedback hidden"></div>
-    </section>
+  <main id="dockview-root" class="dockview-host"></main>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-    <section id="vnc-section" class="card vnc-card hidden">
-      <div class="card-header">
-        <h2>Live Desktop (noVNC)</h2>
-        <button id="close-vnc-btn" class="btn btn-secondary btn-sm" type="button">Hide</button>
-      </div>
-      <iframe id="vnc-frame" title="mex-puppet noVNC" class="vnc-frame"></iframe>
-    </section>
-
-    <div class="grid">
-      <section class="card controls-card">
-        <div class="card-header">
-          <h2>Commands</h2>
-          <span class="hint-text">Queued automatically when busy</span>
-        </div>
-
-        <div class="cmd-group">
-          <h3>Session</h3>
-          <div class="btn-row">
-            <button class="btn btn-secondary" type="button" data-cmd="reopen_browser">Reopen Browser</button>
-            <button class="btn btn-primary" type="button" data-cmd="open_login">Open</button>
-            <button class="btn btn-success" type="button" data-cmd="login">Login</button>
-            <button class="btn btn-danger" type="button" data-cmd="logout">Logout</button>
-          </div>
-        </div>
-
-        <div class="cmd-group">
-          <h3>Company Year</h3>
-          <div class="btn-row">
-            <label class="inline-field">
-              <span>Anno</span>
-              <input id="choose-year-input" type="number" min="1900" max="2100" step="1">
-            </label>
-            <button id="choose-year-btn" class="btn btn-primary" type="button">Scegli Anno</button>
-          </div>
-        </div>
-
-        <div class="cmd-group">
-          <h3>Inventory Export</h3>
-          <div class="btn-row">
-            <label class="inline-field">
-              <span>Data rif.</span>
-              <input id="inv-date-input" type="date">
-            </label>
-            <button id="export-inv-btn" class="btn btn-primary" type="button">Esporta Inventario</button>
-          </div>
-        </div>
-
-        <div class="cmd-group">
-          <h3>CSV Archives</h3>
-          <div class="btn-row">
-            <button class="btn btn-secondary" type="button" data-cmd="export_archivi_articoli">Articoli</button>
-            <button class="btn btn-secondary" type="button" data-cmd="export_archivi_alias">Alias</button>
-            <button class="btn btn-secondary" type="button" data-cmd="export_archivi_fornitori">Fornitori</button>
-            <button class="btn btn-secondary" type="button" data-cmd="export_articles_nature">Nature Art.</button>
-            <button class="btn btn-secondary" type="button" data-cmd="export_articles_categories">Cat. Art.</button>
-          </div>
-        </div>
-
-        <div class="cmd-group">
-          <h3>Reports &amp; Delivery</h3>
-          <div class="btn-row">
-            <button class="btn btn-accent" type="button" data-cmd="generate_xlsx_files">Weekly XLSX</button>
-            <button class="btn btn-accent" type="button" data-cmd="send_reports">Send Telegram</button>
-          </div>
-        </div>
-
-        <div class="cmd-group">
-          <h3>Utility &amp; Flow Control</h3>
-          <form id="telegram-msg-form" class="btn-row">
-            <input
-              id="telegram-msg-input"
-              type="text"
-              placeholder="Telegram message..."
-              maxlength="4096"
-              autocomplete="off"
-              required
-            >
-            <button id="send-telegram-msg-btn" class="btn btn-accent" type="submit">Send Message</button>
-          </form>
-          <form id="clear-on-err-form" class="btn-row cmd-subrow">
-            <label class="inline-field">
-              <span>Count</span>
-              <input
-                id="clear-on-err-count-input"
-                type="number"
-                step="1"
-                value="0"
-                required
-              >
-            </label>
-            <button id="clear-on-err-btn" class="btn btn-secondary" type="submit">Clear Queue on Error</button>
-            <span class="hint-text">&gt;0 remove N &middot; 0 all &middot; &lt;0 keep |N|</span>
-          </form>
-          <div class="btn-row cmd-subrow">
-            <button class="btn btn-secondary" type="button" data-cmd="clear_tmp_dir">Clear Tmp</button>
-            <span class="hint-text">Empty <code>/tmp/mex-puppet</code> (WebDAV tmp)</span>
-          </div>
-        </div>
-      </section>
-
-      <section class="card queue-card">
-        <div class="card-header">
-          <h2>Command Queue</h2>
-          <div class="header-actions">
-            <button id="refresh-queue-btn" class="btn btn-secondary btn-sm" type="button">Refresh</button>
-            <button id="clear-queue-btn" class="btn btn-danger btn-sm" type="button">Clear Pending</button>
-          </div>
-        </div>
-
-        <div class="queue-section">
-          <h3>Running</h3>
-          <div id="running-job" class="empty-state">Idle — no command running</div>
-        </div>
-
-        <div class="queue-section">
-          <h3>Pending (<span id="pending-count">0</span>)</h3>
-          <ul id="pending-list" class="job-list"></ul>
-        </div>
-
-        <details class="queue-section" open>
-          <summary><h3>History (<span id="history-count">0</span>)</h3></summary>
-          <ul id="history-list" class="job-list"></ul>
-        </details>
-      </section>
-    </div>
-
-    <section class="card batch-card">
-      <div class="card-header">
-        <h2>Batch Inventory Export</h2>
-        <span class="hint-text">Generate and enqueue <code>export_inventario</code> commands across a date range (inclusive)</span>
-      </div>
-      <form id="batch-inv-form" class="batch-form">
-        <label class="inline-field">
-          <span>From</span>
-          <input id="batch-from-date" type="date" required>
-        </label>
-        <label class="inline-field">
-          <span>To</span>
-          <input id="batch-to-date" type="date" required>
-        </label>
-        <label class="inline-field">
-          <span>Step (days)</span>
-          <input id="batch-step-days" type="number" min="1" step="1" value="1" required>
-        </label>
-        <button id="batch-enqueue-btn" class="btn btn-primary" type="submit">Enqueue Inventory Batch</button>
-      </form>
-      <div id="batch-preview" class="batch-preview"></div>
-    </section>
-
-    <section class="card logs-card">
-      <div class="card-header">
-        <h2>Live Logs</h2>
-        <div class="header-actions">
-          <div class="level-filters">
-            <label><input type="checkbox" class="lvl-filter" value="debug" checked> DEBUG</label>
-            <label><input type="checkbox" class="lvl-filter" value="info" checked> INFO</label>
-            <label><input type="checkbox" class="lvl-filter" value="warn" checked> WARN</label>
-            <label><input type="checkbox" class="lvl-filter" value="error" checked> ERROR</label>
-            <label><input type="checkbox" class="lvl-filter" value="fatal" checked> FATAL</label>
-          </div>
-          <label class="autoscroll-toggle">
-            <input id="autoscroll-checkbox" type="checkbox" checked> Auto-scroll
-          </label>
-          <button id="clear-logs-btn" class="btn btn-secondary btn-sm" type="button">Clear View</button>
-        </div>
-      </div>
-      <div id="log-console" class="log-console" role="log" aria-live="polite"></div>
-    </section>
-  </main>
-
+  <script src="/assets/vendor/dockview-core.min.js"></script>
   <script type="module" src="/assets/control.js"></script>
 </body>
 </html>
