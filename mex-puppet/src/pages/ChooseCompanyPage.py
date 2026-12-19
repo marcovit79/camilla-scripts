@@ -22,37 +22,33 @@ class ChooseCompanyPage:
 
   def choose_company_year(self, company_pattern, year):
     time.sleep( 1 )
-    try:
-      company_line_pos = self.canvas_wrapper.get_line_position( company_pattern )
-      #scegli_data_pos = self.canvas_wrapper.get_word_position_inside_line( "^.*Crea azienda.* Modifica scegli dsta .*Apri azienda X chiudi$", "scegli")
-      scegli_data_pos = self.footer_wrapper.get_word_position_inside_line( "^.*Scegli .*Apri azienda.*$", "Scegli")
-
-      if self.do_hightlight:
-        self.canvas_wrapper.highlight([ company_line_pos ])
-        self.footer_wrapper.highlight([ scegli_data_pos ])
-        time.sleep( 2 )
-        self.canvas_wrapper.highlight([])
-        self.footer_wrapper.highlight([])
-
-      time.sleep(1)
-      self.canvas_wrapper.click( company_line_pos )
-      time.sleep(1)
-      self.footer_wrapper.click( scegli_data_pos )
-      time.sleep(1)
-
-      year_pos = self.modal_wrapper.get_word_position_inside_line( f"{year}", f"{year}" )
-      ok_pos = self.modal_wrapper.get_word_position_inside_line( ".*ok.*", "ok")
-      
-      if self.do_hightlight:
-        self.modal_wrapper.highlight([ year_pos, ok_pos ])
-        time.sleep( 2 )
-        self.modal_wrapper.highlight([])
-      
-      time.sleep(1)
-      self.modal_wrapper.click( year_pos )
-      time.sleep(1)
-      self.modal_wrapper.click( ok_pos )
-      
-    except Exception as e:
-      self.logger.warn(f"An error occurred during chose company and year: {e}")
     
+    company_line_pos = self.canvas_wrapper.get_line_position( company_pattern )
+    #scegli_data_pos = self.canvas_wrapper.get_word_position_inside_line( "^.*Crea azienda.* Modifica scegli dsta .*Apri azienda X chiudi$", "scegli")
+    scegli_data_pos = self.footer_wrapper.get_word_position_inside_line( "^.*Scegli .*Apri azienda.*$", "Scegli")
+
+    if self.do_hightlight:
+      self.canvas_wrapper.highlight([ company_line_pos ])
+      self.footer_wrapper.highlight([ scegli_data_pos ])
+      time.sleep( 2 )
+      self.canvas_wrapper.highlight([])
+      self.footer_wrapper.highlight([])
+
+    time.sleep(1)
+    self.canvas_wrapper.click( company_line_pos )
+    time.sleep(1)
+    self.footer_wrapper.click( scegli_data_pos )
+    time.sleep(1)
+
+    year_pos = self.modal_wrapper.get_word_position_inside_line( f"{year}", f"{year}" )
+    ok_pos = self.modal_wrapper.get_word_position_inside_line( ".*ok.*", "ok")
+    
+    if self.do_hightlight:
+      self.modal_wrapper.highlight([ year_pos, ok_pos ])
+      time.sleep( 2 )
+      self.modal_wrapper.highlight([])
+    
+    time.sleep(1)
+    self.modal_wrapper.click( year_pos )
+    time.sleep(1)
+    self.modal_wrapper.click( ok_pos )

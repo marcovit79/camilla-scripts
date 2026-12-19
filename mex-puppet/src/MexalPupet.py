@@ -288,7 +288,7 @@ class MexalPuppet:
       ### INVENTARIO EXPORT PROCESS 
       self.menu_bar.select_command(r"^Magazzino$", [r"^Stampe$", r"^Stampa inventario$"])
       self.print_inventory_page = PrintInventoryPage( self.driver, self.logger )
-      self.print_inventory_page.export_inventory( r"^.*ventario Articoli .*ARTM$", inventory_dest_file, ref_date)
+      self.print_inventory_page.export_inventory( inventory_dest_file, ref_date)
       time.sleep(1)
       RtfInventoryParser.convert_to_csv( inventory_dest_file )
       time.sleep(2)

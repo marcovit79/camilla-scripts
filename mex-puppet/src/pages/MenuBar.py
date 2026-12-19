@@ -31,17 +31,13 @@ class MenuBar:
     self.menu_canvas_wrapper.click( self.DEFAULT_AZIENDA_COORDS )
 
   def select_command( self, menu, submenus, case_sensitive=True ):
-    try:
-      time.sleep( 1 )
-      if menu == None or self._select_menu( menu, case_sensitive):
-        for lvl, submenu in enumerate( submenus ):
-          time.sleep( 1 )
-          if not self._select_submenu( lvl, submenu, case_sensitive):
-            break
+    time.sleep( 1 )
+    if menu == None or self._select_menu( menu, case_sensitive):
+      for lvl, submenu in enumerate( submenus ):
         time.sleep( 1 )
-    except Exception as e:
-      self.logger.warn(f"An error occurred selecting menu: {e}")
-    
+        if not self._select_submenu( lvl, submenu, case_sensitive):
+          break
+      time.sleep( 1 )
 
   def _select_menu( self, menu_name, case_sensitive=True ):
     self.menu_canvas_wrapper.init_text_data()

@@ -21,70 +21,63 @@ class ExportAliasArchivePage:
 
 
   def export_archive( self, alias_dest_file ):
-    time.sleep( 2 )
+    time.sleep( 1 )
+    
+    self.canvas_wrapper.init_text_data()
+
+    file_pos = self.canvas_wrapper.get_word_position_inside_line( r"^Nome file fisico.*$", "fisico" )
+    file_pos['center']['x'] = file_pos['left'] + file_pos['width'] + 350
+
+    close_pos = self.canvas_wrapper.get_close_button_position()
+    elab_pos = self.canvas_wrapper.get_elabora_button_position()
+    
+    if self.do_hightlight:
+      self.canvas_wrapper.highlight([ file_pos, elab_pos, close_pos ])
+      time.sleep( 4 )
+      self.canvas_wrapper.highlight([])
+    
+    self.downloads.clean()
+    
+    self.canvas_wrapper.click(file_pos)
+    time.sleep(1)
+    self.keyword.send_backspace( 50 )
+    self.keyword.send_characters('alias.csv')
+    time.sleep(1)
+    self.canvas_wrapper.click(elab_pos)
+    time.sleep(2)
+    self.canvas_wrapper.click(elab_pos)
+    time.sleep(2)
+    
+    self.canvas_wrapper.init_text_data()
+
     try:
-      self.canvas_wrapper.init_text_data()
-
-      file_pos = self.canvas_wrapper.get_word_position_inside_line( r"^Nome file fisico.*$", "fisico" )
-      file_pos['center']['x'] = file_pos['left'] + file_pos['width'] + 350
-
-      close_pos = self.canvas_wrapper.get_close_button_position()
-      elab_pos = self.canvas_wrapper.get_elabora_button_position()
-      
+      continue_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Cancella .. file.*$", "Cancella")
+      continue_pos['center']['x'] = continue_pos['center']['x'] - 10
       if self.do_hightlight:
-        self.canvas_wrapper.highlight([ file_pos, elab_pos, close_pos ])
-        time.sleep( 4 )
-        self.canvas_wrapper.highlight([])
-      
-      self.downloads.clean()
-      
-      self.canvas_wrapper.click(file_pos)
-      time.sleep(1)
-      self.keyword.send_backspace( 50 )
-      self.keyword.send_characters('alias.csv')
-      time.sleep(1)
-      self.canvas_wrapper.click(elab_pos)
-      time.sleep(2)
-      self.canvas_wrapper.click(elab_pos)
-      time.sleep(2)
-      
-      self.canvas_wrapper.init_text_data()
-
-      try:
-        continue_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Cancella .. file.*$", "Cancella")
-        continue_pos['center']['x'] = continue_pos['center']['x'] - 10
-        if self.do_hightlight:
-          self.canvas_wrapper.highlight([ continue_pos ])
-          time.sleep( 2 )
-          self.canvas_wrapper.highlight([])
-        self.canvas_wrapper.click( continue_pos )
-        time.sleep(4)
-        self.canvas_wrapper.init_text_data() 
-      except Exception as e:
-        self.logger.warn(f"No file to replace .... continue: {e}")
-      
-      self.canvas_wrapper.wait_for_line( self.ARCHIVE_COMPUTATION_MAX_SECONDS, r"^.*Continua$" )
-      accept_btn_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Continua$", "Continua")
-      
-      if self.do_hightlight:
-        self.canvas_wrapper.highlight([ accept_btn_pos ])
+        self.canvas_wrapper.highlight([ continue_pos ])
         time.sleep( 2 )
         self.canvas_wrapper.highlight([])
-      
-      time.sleep(1)
-      self.canvas_wrapper.click( accept_btn_pos )
-      time.sleep(1)
-      
-      downloaded = self.downloads.wait_for_download(expected_files=1, timeout_sec=120, poll_interval=5)
-      self.logger.info(f"Downloaded files: {downloaded}")
-      self.downloads.mv_download_by_name( "alias.csv", alias_dest_file )
-      
-      self.canvas_wrapper.click( close_pos )
-      time.sleep(1)
-      
+      self.canvas_wrapper.click( continue_pos )
+      time.sleep(4)
+      self.canvas_wrapper.init_text_data() 
     except Exception as e:
-      self.logger.warn(f"An error occurred during articles archive export: {e}")
+      self.logger.warn(f"No file to replace .... continue: {e}")
     
-      
-      
+    self.canvas_wrapper.wait_for_line( self.ARCHIVE_COMPUTATION_MAX_SECONDS, r"^.*Continua$" )
+    accept_btn_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*Continua$", "Continua")
     
+    if self.do_hightlight:
+      self.canvas_wrapper.highlight([ accept_btn_pos ])
+      time.sleep( 2 )
+      self.canvas_wrapper.highlight([])
+    
+    time.sleep(1)
+    self.canvas_wrapper.click( accept_btn_pos )
+    time.sleep(1)
+    
+    downloaded = self.downloads.wait_for_download(expected_files=1, timeout_sec=120, poll_interval=5)
+    self.logger.info(f"Downloaded files: {downloaded}")
+    self.downloads.mv_download_by_name( "alias.csv", alias_dest_file )
+    
+    self.canvas_wrapper.click( close_pos )
+    time.sleep(1)
