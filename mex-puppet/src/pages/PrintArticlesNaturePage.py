@@ -26,7 +26,7 @@ class PrintArticlesNaturePage:
     time.sleep( 2 )
     try:
       self.canvas_wrapper.init_text_data()
-      button_pos = self.canvas_wrapper.get_word_position_inside_line( "^.*Seleziona ?X? ?Chiudi$", "Seleziona", case_sensitive = False )
+      button_pos = self.canvas_wrapper.get_word_position_inside_line( "^.*Seleziona.*$", "Seleziona" )
         
       if self.do_hightlight:
         self.canvas_wrapper.highlight([ button_pos ])
@@ -38,21 +38,21 @@ class PrintArticlesNaturePage:
 
       time.sleep(1)
       self.canvas_wrapper.init_text_data()
-      stamp_pos = self.canvas_wrapper.get_word_position_inside_line( "^.*selezioni.*St.mp.*$", "^.*St.mp.*$", case_sensitive = False )
-      close_ext_pos = self.canvas_wrapper.get_word_position_inside_line( r"^.*st.mp. X Chiudi$", r"Chiudi", case_sensitive = False )
-
+      close_ext_pos = self.canvas_wrapper.get_close_button_position()
+      stamp_pos = { "x": close_ext_pos['center']['x'] - 50, "y": close_ext_pos['center']['y']}
+      
       if self.do_hightlight:
-        self.canvas_wrapper.highlight([ stamp_pos ])
+        self.canvas_wrapper.highlight([ stamp_pos, close_ext_pos ])
         time.sleep( 2 )
         self.canvas_wrapper.highlight([])
       
       time.sleep(1)
       self.canvas_wrapper.click( stamp_pos )
 
-      time.sleep(2)
+      time.sleep(12)
       self.canvas_wrapper_2.init_text_data()
-      word_pos = self.canvas_wrapper_2.get_word_position_inside_line( r"^Word$", r"Word" )
-      esegui_pos = self.canvas_wrapper_2.get_word_position_inside_line( r"^Esegui Non$", r"Esegui" )
+      word_pos = self.canvas_wrapper_2.get_word_position_inside_line( r"^Word.*$", r"Word" )
+      esegui_pos = self.canvas_wrapper_2.get_word_position_inside_line( r"^.*Altre Esegui$", r"Esegui" )
 
       if self.do_hightlight:
         self.canvas_wrapper_2.highlight([ word_pos, esegui_pos ])
