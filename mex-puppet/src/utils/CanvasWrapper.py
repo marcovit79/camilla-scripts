@@ -70,6 +70,26 @@ class CanvasWrapper:
     else:
       return None
 
+  def get_line_position_by_index(
+    self,
+    regex_pattern,
+    case_sensitive=True,
+    occurrences=1,
+    index=0,
+  ):
+    if self._last_ocr == None:
+      self.init_text_data()
+
+    if self._last_ocr:
+      return self._last_ocr.get_line_position_by_index(
+        regex_pattern,
+        case_sensitive,
+        occurrences=occurrences,
+        index=index,
+      )
+    else:
+      return None
+
   def get_word_position_inside_line(
     self,
     line_regex_pattern,

@@ -51,6 +51,18 @@ class RefDateParams(BaseModel):
     return dt.strftime("%Y-%m-%d") if dt is not None else None
 
 
+class ExportWarehouseJournalParams(BaseModel):
+  model_config = ConfigDict(extra="forbid")
+  ref_date: str | None = None
+  all_month: bool = False
+
+  @field_validator("ref_date")
+  @classmethod
+  def validate_ref_date(cls, value: str | None) -> str | None:
+    dt = _parse_optional_date(value)
+    return dt.strftime("%Y-%m-%d") if dt is not None else None
+
+
 class ChooseYearParams(BaseModel):
   model_config = ConfigDict(extra="forbid")
   year: int | None = None
@@ -256,6 +268,22 @@ class ExportInventoryCommand(Command):
     return {
       "action": self.name,
       "ref_date": (ref_dt or datetime.now()).strftime("%Y-%m-%d"),
+      "download_dir": puppet.download_dir,
+    }
+
+
+class ExportWarehouseJournalCommand(Command):
+  name = "export_warehouse_journal"
+  params_model = ExportWarehouseJournalParams
+
+  def execute(self, puppet: Any, params: BaseModel) -> dict[str, Any]:
+    assert isinstance(params, ExportWarehouseJournalParams)
+    ref_dt = _parse_optional_date(params.ref_date)
+    puppet.export_warehouse_journal(ref_dt, all_month=params.all_month)
+    return {
+      "action": self.name,
+      "ref_date": (ref_dt or datetime.now()).strftime("%Y-%m-%d"),
+      "all_month": params.all_month,
       "download_dir": puppet.download_dir,
     }
 
@@ -557,6 +585,7 @@ def build_default_registry() -> CommandRegistry:
     LogoutCommand(),
     ChooseYearCommand(),
     ExportInventoryCommand(),
+    ExportWarehouseJournalCommand(),
     ExportArticlesArchiveCommand(),
     ExportAliasArchiveCommand(),
     ExportFornitoriArchiveCommand(),

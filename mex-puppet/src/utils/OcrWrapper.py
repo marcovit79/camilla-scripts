@@ -265,6 +265,29 @@ class OcrWrapper:
   
   def get_line_position( self, regex_pattern, case_sensitive=True ):
     return self.__find_one_row_by_text_and_level( regex_pattern, self.LINE_LVL, case_sensitive)
+
+  def get_line_position_by_index(
+    self,
+    regex_pattern,
+    case_sensitive=True,
+    occurrences=1,
+    index=0,
+  ):
+    if isinstance(occurrences, bool) or not isinstance(occurrences, int) or occurrences < 1:
+      raise ValueError(f"occurrences must be a positive integer (>= 1), got {occurrences!r}")
+    if isinstance(index, bool) or not isinstance(index, int) or index < 0 or index >= occurrences:
+      raise ValueError(
+        f"index must be an integer in [0, {occurrences - 1}], got {index!r}"
+      )
+
+    result_df = self.__find_rows_by_text_and_level( regex_pattern, self.LINE_LVL, case_sensitive ).sort_values(['top', 'left'])
+    if result_df.shape[0] != occurrences:
+      raise ValueError(
+        f"Expected {occurrences} match(es) for {regex_pattern} but found {result_df.shape[0]}"
+      )
+
+    area = self._df_row_to_dict( result_df, index )
+    return area
   
   def get_word_position_inside_line(
     self,

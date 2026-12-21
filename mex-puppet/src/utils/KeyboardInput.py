@@ -21,3 +21,6 @@ class KeyboardInput:
   
   def send_enter( self, count=1 ):
     return self.send_characters(Keys.ENTER * count)
+
+  def send_f6( self, count=1 ):
+    return self.send_characters(Keys.F6 * count)

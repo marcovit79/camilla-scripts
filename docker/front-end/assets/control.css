@@ -381,6 +381,17 @@ details.history-details[open] summary.section-head h3::before {
   color: var(--subtext);
 }
 
+.checkbox-field {
+  cursor: pointer;
+  user-select: none;
+}
+
+.checkbox-field input[type="checkbox"] {
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--blue);
+}
+
 .grow-field {
   flex: 1 1 200px;
 }

@@ -23,57 +23,50 @@ class PrintArticlesCategoriesPage:
 
 
   def export_articles_categories( self, dest_file_path ):
+    time.sleep( 1 )
+    
+    self.canvas_wrapper.init_text_data()
+    button_pos = self.canvas_wrapper.get_word_position_inside_line( "^.*Seleziona.*$", "Seleziona" )
+      
+    if self.do_hightlight:
+      self.canvas_wrapper.highlight([ button_pos ])
+      time.sleep( 2 )
+      self.canvas_wrapper.highlight([])
+    
+    time.sleep(1)
+    self.canvas_wrapper.click( button_pos )
+
+    time.sleep(1)
+    self.canvas_wrapper.init_text_data()
+    close_ext_pos = self.canvas_wrapper.get_close_button_position()
+    stamp_pos = { "x": close_ext_pos['center']['x'] - 50, "y": close_ext_pos['center']['y']}
+    
+    if self.do_hightlight:
+      self.canvas_wrapper.highlight([ stamp_pos, close_ext_pos ])
+      time.sleep( 2 )
+      self.canvas_wrapper.highlight([])
+    
+    time.sleep(1)
+    self.canvas_wrapper.click( stamp_pos )
+
+    time.sleep(2)
+    self.canvas_wrapper_2.init_text_data()
+    word_pos = self.canvas_wrapper_2.get_word_position_inside_line( r"^Word.*$", r"Word" )
+    esegui_pos = self.canvas_wrapper_2.get_word_position_inside_line( r"^.*Altre Esegui.*$", r"Esegui" )
+
+    if self.do_hightlight:
+      self.canvas_wrapper_2.highlight([ word_pos, esegui_pos ])
+      time.sleep( 3 )
+      self.canvas_wrapper_2.highlight([])
+    
+    time.sleep(1)
+    self.canvas_wrapper_2.click( word_pos )
+    time.sleep(1)
+    self.canvas_wrapper_2.click( esegui_pos )
     time.sleep( 2 )
-    try:
-      self.canvas_wrapper.init_text_data()
-      button_pos = self.canvas_wrapper.get_word_position_inside_line( "^.*Seleziona.*$", "Seleziona" )
-        
-      if self.do_hightlight:
-        self.canvas_wrapper.highlight([ button_pos ])
-        time.sleep( 2 )
-        self.canvas_wrapper.highlight([])
-      
-      time.sleep(1)
-      self.canvas_wrapper.click( button_pos )
-
-      time.sleep(1)
-      self.canvas_wrapper.init_text_data()
-      close_ext_pos = self.canvas_wrapper.get_close_button_position()
-      stamp_pos = { "x": close_ext_pos['center']['x'] - 50, "y": close_ext_pos['center']['y']}
-      
-      if self.do_hightlight:
-        self.canvas_wrapper.highlight([ stamp_pos, close_ext_pos ])
-        time.sleep( 2 )
-        self.canvas_wrapper.highlight([])
-      
-      time.sleep(1)
-      self.canvas_wrapper.click( stamp_pos )
-
-      time.sleep(2)
-      self.canvas_wrapper_2.init_text_data()
-      word_pos = self.canvas_wrapper_2.get_word_position_inside_line( r"^Word.*$", r"Word" )
-      esegui_pos = self.canvas_wrapper_2.get_word_position_inside_line( r"^.*Altre Esegui.*$", r"Esegui" )
-
-      if self.do_hightlight:
-        self.canvas_wrapper_2.highlight([ word_pos, esegui_pos ])
-        time.sleep( 3 )
-        self.canvas_wrapper_2.highlight([])
-      
-      time.sleep(1)
-      self.canvas_wrapper_2.click( word_pos )
-      time.sleep(1)
-      self.canvas_wrapper_2.click( esegui_pos )
-      time.sleep( 2 )
-      downloaded = self.downloads.wait_for_download(timeout_sec=120, poll_interval=5)
-      self.logger.info(f"Downloaded files: {downloaded}")
-      time.sleep( 2 )
-      self.downloads.move_last_download( dest_file_path )
-      self.canvas_wrapper.click(close_ext_pos)
-      time.sleep( 1 )
-      
-    except Exception as e:
-      self.logger.warn(f"An error occurred selecting articles categories printing: {e}")
-    
-      
-      
-    
+    downloaded = self.downloads.wait_for_download(timeout_sec=120, poll_interval=5)
+    self.logger.info(f"Downloaded files: {downloaded}")
+    time.sleep( 2 )
+    self.downloads.move_last_download( dest_file_path )
+    self.canvas_wrapper.click(close_ext_pos)
+    time.sleep( 1 )

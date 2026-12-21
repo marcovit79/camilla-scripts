@@ -170,6 +170,24 @@ export class CommandsPanel {
 
         <section class="panel-section">
           <div class="section-head">
+            <h3>Warehouse Journal Export</h3>
+            <span class="hint-text">Single day or full month</span>
+          </div>
+          <form class="cmd-form journal-form">
+            <label class="inline-field">
+              <span>Data rif.</span>
+              <input class="journal-date-input" type="date" value="${todayIso}">
+            </label>
+            <label class="inline-field checkbox-field">
+              <input class="journal-all-month-input" type="checkbox">
+              <span>Tutto il mese</span>
+            </label>
+            <button class="btn btn-primary export-journal-btn" type="submit">Esporta Giornale</button>
+          </form>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-head">
             <h3>CSV Archives</h3>
           </div>
           <div class="btn-row">
@@ -244,6 +262,9 @@ export class CommandsPanel {
     const batchStepDays = root.querySelector(".batch-step-days");
     const batchEnqueueBtn = root.querySelector(".batch-enqueue-btn");
     const batchPreview = root.querySelector(".batch-preview");
+    const journalForm = root.querySelector(".journal-form");
+    const journalDateInput = root.querySelector(".journal-date-input");
+    const journalAllMonthInput = root.querySelector(".journal-all-month-input");
     const telegramMsgForm = root.querySelector(".telegram-msg-form");
     const telegramMsgInput = root.querySelector(".telegram-msg-input");
     const clearOnErrForm = root.querySelector(".clear-on-err-form");
@@ -368,6 +389,17 @@ export class CommandsPanel {
     });
 
     updateBatchPreview();
+
+    journalForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const refDate = journalDateInput.value.trim();
+      const allMonth = Boolean(journalAllMonthInput.checked);
+      const params = { all_month: allMonth };
+      if (refDate) {
+        params.ref_date = refDate;
+      }
+      this._store.sendCommand("export_warehouse_journal", params);
+    });
 
     telegramMsgForm.addEventListener("submit", (e) => {
       e.preventDefault();

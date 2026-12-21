@@ -1,3 +1,4 @@
+import calendar
 import os
 import tempfile
 import time
@@ -13,6 +14,7 @@ from pages.ChooseRolePage import ChooseRolePage
 from pages.ChooseCompanyPage import ChooseCompanyPage
 from pages.MenuBar import MenuBar
 from pages.PrintInventoryPage import PrintInventoryPage
+from pages.PrintWarehouseJournalPage import PrintWarehouseJournalPage
 from pages.PrintArticlesNaturePage import PrintArticlesNaturePage
 from pages.PrintArticlesCategoriesPage import PrintArticlesCategoriesPage
 from pages.ExportArticlesArchivePage import ExportArticlesArchivePage
@@ -22,6 +24,7 @@ from utils.Prompter import Prompter
 from utils.CanvasWrapper import CanvasWrapper
 from utils.KeyboardInput import KeyboardInput
 from utils.RtfInventoryParser import RtfInventoryParser
+from utils.RtfWarehouseJournalParser import RtfWarehouseJournalParser
 from utils.RtfArticlesNatureParser import RtfArticlesNatureParser
 from utils.RtfArticlesCategoriesParser import RtfArticlesCategoriesParser
 from utils.Logger import Logger
@@ -291,6 +294,48 @@ class MexalPuppet:
       self.print_inventory_page.export_inventory( inventory_dest_file, ref_date)
       time.sleep(1)
       RtfInventoryParser.convert_to_csv( inventory_dest_file )
+      time.sleep(2)
+      self.menu_bar.reinit()
+      time.sleep(2)
+    except Exception as e:
+      self._handle_error(e)
+  
+  def export_warehouse_journal(self, ref_date = None, all_month = False):
+    try:
+      now = datetime.now()
+      if not ref_date:
+        ref_date = now
+      elif not isinstance(ref_date, datetime):
+        ref_date = datetime(ref_date.year, ref_date.month, ref_date.day)
+      
+      if all_month:
+        start_date = ref_date.replace(day=1)
+        last_day = calendar.monthrange(ref_date.year, ref_date.month)[1]
+        month_end = ref_date.replace(day=last_day)
+        end_date = month_end if month_end.date() <= now.date() else now
+        if start_date.date() > end_date.date():
+          raise ValueError(
+            f"Reference month {start_date.strftime('%Y-%m')} is in the future "
+            f"(today is {now.strftime('%Y-%m-%d')})."
+          )
+      else:
+        start_date = ref_date
+        end_date = ref_date
+
+      start_date_str = start_date.strftime("%Y%m%d")
+      end_date_str = end_date.strftime("%Y%m%d")
+      ts_str = now.strftime("%Y-%m-%d_%H-%M")
+      warehouse_journal_dest_file = os.path.join(self.download_dir, f"warehouse_journal_{start_date_str}_{end_date_str}_{ts_str}.rtf")
+      
+      ### INIT MENU BAR
+      self.menu_bar = MenuBar(self.driver, self.logger)
+
+      ### WAREHOUSE JOURNAL EXPORT PROCESS
+      self.menu_bar.select_command(r"^Magazzino$", [r"^Stampe$", r"^Stampa movimenti di magazzino$", r"^Stampa giornale di magazzino$"])
+      self.print_journal_page = PrintWarehouseJournalPage( self.driver, self.logger )
+      self.print_journal_page.export_warehouse_journal( warehouse_journal_dest_file, start_date, end_date)
+      time.sleep(1)
+      RtfWarehouseJournalParser().convert_to_csv( warehouse_journal_dest_file )
       time.sleep(2)
       self.menu_bar.reinit()
       time.sleep(2)
