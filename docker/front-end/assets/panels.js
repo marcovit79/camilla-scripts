@@ -11,6 +11,13 @@ import {
   getDateTemplateVars,
   getInlineHelpContext,
 } from "./script-editor.js";
+import {
+  createCsvTabulator,
+  decodeCsvBuffer,
+  listWebdavDirectory,
+  parseCsvText,
+  parseFileBrowserCsvUrl,
+} from "./csv-viewer.js";
 
 const LOG_FILTERS_STORAGE_KEY = "mex_puppet_log_filters_v1";
 const SHOW_ADVANCED_STORAGE_KEY = "mex_puppet_show_advanced_cmds_v1";
@@ -55,6 +62,12 @@ export const PANEL_DEFINITIONS = {
     component: "files",
     title: "Files",
     shortLabel: "Files",
+  },
+  csv: {
+    id: "panel-csv",
+    component: "csv",
+    title: "CSV Viewer",
+    shortLabel: "CSV",
   },
 };
 
@@ -1708,10 +1721,15 @@ export class ScriptPanel {
 
 /**
  * Panel 6: Embedded FileBrowser Quantum (Downloads & Tmp sources served at /files/)
+ * Integrates with CsvViewerPanel so opening a .csv file in FileBrowser Quantum can
+ * automatically or on-click open it in the Tabulator spreadsheet viewer.
  */
 export class FileBrowserPanel {
   constructor(store) {
     this._store = store;
+    this._pollTimer = null;
+    this._lastSeenPath = "";
+    this._currentCsv = null;
     this._element = document.createElement("div");
     this._element.className = "dv-panel-fill files-panel";
   }
@@ -1726,6 +1744,7 @@ export class FileBrowserPanel {
       <div class="panel-toolbar files-toolbar">
         <span class="hint-text">FileBrowser Quantum &middot; Downloads &amp; Tmp</span>
         <div class="panel-toolbar-right">
+          <button class="btn btn-primary btn-sm files-open-csv-btn hidden" type="button" title="Open the currently viewed CSV file in the CSV Viewer panel">View as Table</button>
           <button class="btn btn-secondary btn-sm files-reload-btn" type="button">Reload</button>
           <a class="btn btn-secondary btn-sm" href="${baseSrc}" target="_blank" rel="noopener">Open Tab &#8599;</a>
         </div>
@@ -1740,7 +1759,18 @@ export class FileBrowserPanel {
     `;
 
     const frame = this._element.querySelector(".files-frame");
+    const openCsvBtn = this._element.querySelector(".files-open-csv-btn");
     const reloadBtn = this._element.querySelector(".files-reload-btn");
+
+    this._frame = frame;
+    this._openCsvBtn = openCsvBtn;
+
+    openCsvBtn.addEventListener("click", () => {
+      if (this._currentCsv) {
+        this._store.openCsvFile(this._currentCsv);
+      }
+    });
+
     reloadBtn.addEventListener("click", () => {
       try {
         if (frame.contentWindow) {
@@ -1752,10 +1782,461 @@ export class FileBrowserPanel {
       }
       frame.src = baseSrc;
     });
+
+    const checkIframeRoute = () => {
+      let pathname = "";
+      try {
+        pathname = frame.contentWindow?.location?.pathname || "";
+      } catch {
+        return;
+      }
+      if (!pathname || pathname === this._lastSeenPath) return;
+      this._lastSeenPath = pathname;
+
+      const csvDescriptor = parseFileBrowserCsvUrl(pathname);
+      this._currentCsv = csvDescriptor;
+      openCsvBtn.classList.toggle("hidden", !csvDescriptor);
+    };
+
+    frame.addEventListener("load", checkIframeRoute);
+    this._pollTimer = setInterval(checkIframeRoute, 300);
   }
 
   dispose() {
-    // nothing to clean up
+    if (this._pollTimer) {
+      clearInterval(this._pollTimer);
+      this._pollTimer = null;
+    }
+  }
+}
+
+/**
+ * Panel 7: Lightweight CSV Spreadsheet Viewer (powered by PapaParse + Tabulator)
+ * Integrates with FileBrowser Quantum and includes a WebDAV / local file picker.
+ */
+export class CsvViewerPanel {
+  constructor(store) {
+    this._store = store;
+    this._unsubs = [];
+    this._table = null;
+    this._rawText = "";
+    this._encoding = "";
+    this._delimiterMode = "auto";
+    this._detectedDelimiter = ";";
+    this._showHeaderFilters = false;
+    this._currentFile = null;
+    this._totalRows = 0;
+    this._filteredRows = 0;
+    this._totalCols = 0;
+    this._browserSource = "/webdav/download/";
+    this._browserDir = "/webdav/download/";
+    this._browserOpen = false;
+    this._element = document.createElement("div");
+    this._element.className = "dv-panel-fill csv-panel";
+  }
+
+  get element() {
+    return this._element;
+  }
+
+  init() {
+    this._element.innerHTML = `
+      <div class="panel-toolbar csv-toolbar">
+        <div class="csv-toolbar-group">
+          <button class="btn btn-secondary btn-sm csv-browse-btn" type="button" title="Browse CSV files in Downloads or Tmp">Browse</button>
+          <label class="btn btn-secondary btn-sm csv-local-label" title="Open a local CSV file from disk">
+            Open Local
+            <input class="csv-local-input hidden" type="file" accept=".csv,.tsv,text/csv,text/plain">
+          </label>
+          <button class="btn btn-secondary btn-sm csv-reload-btn" type="button" disabled title="Reload current CSV from server">Reload</button>
+        </div>
+        <div class="csv-toolbar-group">
+          <label class="inline-field csv-delim-wrap" title="CSV column separator">
+            <span>Delim</span>
+            <select class="toolbar-select csv-delim-select">
+              <option value="auto" selected>Auto</option>
+              <option value=";">;</option>
+              <option value=",">,</option>
+              <option value="tab">Tab</option>
+              <option value="|">|</option>
+            </select>
+          </label>
+          <input class="csv-search-input" type="text" placeholder="Search all columns..." autocomplete="off">
+          <label class="inline-field checkbox-field" title="Toggle per-column filter inputs in table header">
+            <input class="csv-col-filters-checkbox" type="checkbox">
+            <span>Col Filters</span>
+          </label>
+          <button class="btn btn-primary btn-sm csv-export-btn" type="button" disabled title="Download currently filtered rows as CSV">Export CSV</button>
+        </div>
+      </div>
+
+      <div class="csv-formula-bar">
+        <span class="csv-file-label">No CSV loaded — open one from <strong>Files</strong> or click <strong>Browse</strong>.</span>
+        <span class="csv-cell-preview hidden">
+          <code class="csv-cell-ref"></code>
+          <span class="csv-cell-val"></span>
+          <button class="btn btn-secondary btn-sm csv-copy-cell-btn" type="button">Copy</button>
+        </span>
+      </div>
+
+      <div class="csv-workspace">
+        <aside class="csv-browser-drawer hidden" aria-label="CSV File Browser">
+          <div class="csv-browser-head">
+            <div class="csv-source-tabs">
+              <button class="btn btn-secondary btn-sm csv-src-btn is-active" type="button" data-root="/webdav/download/">Downloads</button>
+              <button class="btn btn-secondary btn-sm csv-src-btn" type="button" data-root="/webdav/tmp/">Tmp</button>
+            </div>
+            <button class="btn btn-secondary btn-sm csv-browser-up-btn" type="button" title="Go to parent folder">&uarr; Up</button>
+          </div>
+          <div class="csv-browser-path"></div>
+          <div class="csv-browser-list"></div>
+        </aside>
+        <div class="csv-table-host">
+          <div class="csv-empty-placeholder">
+            Click any <code>.csv</code> file inside the <strong>Files</strong> (FileBrowser Quantum) panel, or click <strong>Browse</strong> / <strong>Open Local</strong> above to view it as a spreadsheet.
+          </div>
+        </div>
+      </div>
+
+      <div class="csv-status-bar">
+        <span class="hint-text csv-status-text">Idle</span>
+      </div>
+    `;
+
+    const root = this._element;
+    this._browseBtn = root.querySelector(".csv-browse-btn");
+    this._localInput = root.querySelector(".csv-local-input");
+    this._reloadBtn = root.querySelector(".csv-reload-btn");
+    this._delimSelect = root.querySelector(".csv-delim-select");
+    this._searchInput = root.querySelector(".csv-search-input");
+    this._colFiltersCheckbox = root.querySelector(".csv-col-filters-checkbox");
+    this._exportBtn = root.querySelector(".csv-export-btn");
+    this._fileLabel = root.querySelector(".csv-file-label");
+    this._cellPreview = root.querySelector(".csv-cell-preview");
+    this._cellRef = root.querySelector(".csv-cell-ref");
+    this._cellVal = root.querySelector(".csv-cell-val");
+    this._copyCellBtn = root.querySelector(".csv-copy-cell-btn");
+    this._drawer = root.querySelector(".csv-browser-drawer");
+    this._browserPathEl = root.querySelector(".csv-browser-path");
+    this._browserListEl = root.querySelector(".csv-browser-list");
+    this._browserUpBtn = root.querySelector(".csv-browser-up-btn");
+    this._srcButtons = [...root.querySelectorAll(".csv-src-btn")];
+    this._tableHost = root.querySelector(".csv-table-host");
+    this._statusText = root.querySelector(".csv-status-text");
+
+    this._selectedCellValue = "";
+
+    this._browseBtn.addEventListener("click", () => {
+      this._toggleBrowser(!this._browserOpen);
+    });
+
+    this._srcButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rootUrl = btn.dataset.root;
+        this._browserSource = rootUrl;
+        this._browserDir = rootUrl;
+        this._syncSourceButtons();
+        this._loadBrowserDirectory(rootUrl);
+      });
+    });
+
+    this._browserUpBtn.addEventListener("click", () => {
+      if (this._browserDir === this._browserSource) return;
+      const trimmed = this._browserDir.replace(/\/+$/, "");
+      const parent = `${trimmed.slice(0, trimmed.lastIndexOf("/") + 1)}`;
+      if (parent.startsWith(this._browserSource)) {
+        this._loadBrowserDirectory(parent);
+      } else {
+        this._loadBrowserDirectory(this._browserSource);
+      }
+    });
+
+    this._localInput.addEventListener("change", async () => {
+      const file = this._localInput.files && this._localInput.files[0];
+      this._localInput.value = "";
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        this._loadFromBuffer(buf, {
+          name: file.name,
+          displayPath: `Local/${file.name}`,
+          url: null,
+          size: file.size,
+        });
+      } catch (err) {
+        this._store.notify(`Failed to read local file: ${err.message}`, true);
+      }
+    });
+
+    this._reloadBtn.addEventListener("click", () => {
+      if (this._currentFile && this._currentFile.url) {
+        this._loadRemoteFile(this._currentFile);
+      }
+    });
+
+    this._delimSelect.addEventListener("change", () => {
+      this._delimiterMode = this._delimSelect.value;
+      if (this._rawText) {
+        this._rebuildTable();
+      }
+    });
+
+    this._colFiltersCheckbox.addEventListener("change", () => {
+      this._showHeaderFilters = Boolean(this._colFiltersCheckbox.checked);
+      if (this._rawText) {
+        this._rebuildTable();
+      }
+    });
+
+    let searchTimer = null;
+    this._searchInput.addEventListener("input", () => {
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => this._applyGlobalSearch(), 140);
+    });
+
+    this._exportBtn.addEventListener("click", () => {
+      if (!this._table) return;
+      const baseName = (this._currentFile?.name || "export.csv").replace(/\.csv$/i, "");
+      const delim = this._detectedDelimiter || ";";
+      this._table.download("csv", `${baseName}_view.csv`, { delimiter: delim });
+    });
+
+    this._copyCellBtn.addEventListener("click", async () => {
+      if (!this._selectedCellValue) return;
+      try {
+        await navigator.clipboard.writeText(this._selectedCellValue);
+        this._store.notify("Copied cell value to clipboard.");
+      } catch {
+        this._store.notify("Clipboard copy unavailable in this browser context.", true);
+      }
+    });
+
+    this._unsubs.push(
+      this._store.subscribe("open_csv", (fileDesc) => {
+        if (fileDesc && fileDesc.url) {
+          this._loadRemoteFile(fileDesc);
+        }
+      })
+    );
+
+    if (this._store.activeCsvFile && this._store.activeCsvFile.url) {
+      this._loadRemoteFile(this._store.activeCsvFile);
+    } else {
+      this._toggleBrowser(true);
+    }
+  }
+
+  _syncSourceButtons() {
+    for (const btn of this._srcButtons) {
+      btn.classList.toggle("is-active", btn.dataset.root === this._browserSource);
+    }
+  }
+
+  _toggleBrowser(open) {
+    this._browserOpen = open;
+    this._drawer.classList.toggle("hidden", !open);
+    this._browseBtn.classList.toggle("is-active", open);
+    if (open) {
+      this._syncSourceButtons();
+      this._loadBrowserDirectory(this._browserDir);
+    }
+  }
+
+  async _loadBrowserDirectory(dirUrl) {
+    this._browserDir = dirUrl.endsWith("/") ? dirUrl : `${dirUrl}/`;
+    const rel = this._browserDir.slice(this._browserSource.length) || "/";
+    const rootLabel = this._browserSource.includes("/tmp/") ? "Tmp" : "Downloads";
+    this._browserPathEl.textContent = `${rootLabel}/${rel.replace(/^\/+/, "")}`;
+    this._browserUpBtn.disabled = this._browserDir === this._browserSource;
+    this._browserListEl.innerHTML = '<div class="empty-state">Loading...</div>';
+
+    try {
+      const { dirs, files } = await listWebdavDirectory(this._browserDir);
+      this._browserListEl.innerHTML = "";
+
+      if (!dirs.length && !files.length) {
+        this._browserListEl.innerHTML = '<div class="empty-state">No folders or CSV files here</div>';
+        return;
+      }
+
+      for (const d of dirs) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "csv-browser-item csv-browser-dir";
+        btn.textContent = `📁 ${d.name}/`;
+        btn.addEventListener("click", () => this._loadBrowserDirectory(d.href));
+        this._browserListEl.append(btn);
+      }
+
+      for (const f of files) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "csv-browser-item csv-browser-file";
+        const sizeKb = f.size > 0 ? ` (${(f.size / 1024).toFixed(1)} KB)` : "";
+        btn.textContent = `📄 ${f.name}${sizeKb}`;
+        btn.title = f.name;
+        btn.addEventListener("click", () => {
+          const relPath = f.href.startsWith(this._browserSource)
+            ? decodeURIComponent(f.href.slice(this._browserSource.length))
+            : f.name;
+          this._loadRemoteFile({
+            url: f.href,
+            name: f.name,
+            source: rootLabel,
+            relPath,
+            displayPath: `${rootLabel}/${relPath}`,
+            size: f.size,
+          });
+        });
+        this._browserListEl.append(btn);
+      }
+    } catch (err) {
+      this._browserListEl.innerHTML = `<div class="job-error">${err.message}</div>`;
+    }
+  }
+
+  async _loadRemoteFile(fileDesc) {
+    this._statusText.textContent = `Loading ${fileDesc.displayPath || fileDesc.name}...`;
+    this._reloadBtn.disabled = true;
+    try {
+      const res = await fetch(fileDesc.url, { cache: "no-store" });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} loading ${fileDesc.name}`);
+      }
+      const buf = await res.arrayBuffer();
+      this._loadFromBuffer(buf, {
+        ...fileDesc,
+        size: buf.byteLength,
+      });
+      if (this._browserOpen) {
+        this._toggleBrowser(false);
+      }
+    } catch (err) {
+      this._statusText.textContent = `Error: ${err.message}`;
+      this._store.notify(`Failed to load CSV: ${err.message}`, true);
+      this._reloadBtn.disabled = !this._currentFile?.url;
+    }
+  }
+
+  _loadFromBuffer(buffer, fileDesc) {
+    const { text, encoding } = decodeCsvBuffer(buffer);
+    this._currentFile = fileDesc;
+    this._rawText = text;
+    this._encoding = encoding;
+    this._reloadBtn.disabled = !fileDesc.url;
+    this._fileLabel.textContent = fileDesc.displayPath || fileDesc.name;
+    this._fileLabel.title = fileDesc.displayPath || fileDesc.name;
+    this._cellPreview.classList.add("hidden");
+    this._selectedCellValue = "";
+    this._searchInput.value = "";
+    this._rebuildTable();
+  }
+
+  _destroyTable() {
+    if (this._table) {
+      try {
+        this._table.destroy();
+      } catch {
+        // ignore destroy errors
+      }
+      this._table = null;
+    }
+  }
+
+  _rebuildTable() {
+    this._destroyTable();
+    const { columns, rows, delimiter } = parseCsvText(this._rawText, this._delimiterMode);
+    this._detectedDelimiter = delimiter;
+    this._totalRows = rows.length;
+    this._filteredRows = rows.length;
+    this._totalCols = columns.length;
+
+    this._tableHost.innerHTML = "";
+    if (!columns.length) {
+      this._tableHost.innerHTML = '<div class="csv-empty-placeholder">CSV file is empty.</div>';
+      this._exportBtn.disabled = true;
+      this._updateStatusBar();
+      return;
+    }
+
+    const mount = document.createElement("div");
+    mount.className = "csv-tabulator-mount";
+    this._tableHost.append(mount);
+
+    this._table = createCsvTabulator(mount, {
+      columns,
+      rows,
+      showHeaderFilters: this._showHeaderFilters,
+      onCellClick: ({ columnTitle, rowNum, value }) => {
+        const strVal = value !== undefined && value !== null ? String(value) : "";
+        this._selectedCellValue = strVal;
+        this._cellRef.textContent = `R${rowNum} · ${columnTitle}`;
+        this._cellVal.textContent = strVal || "(empty)";
+        this._cellVal.title = strVal;
+        this._cellPreview.classList.remove("hidden");
+      },
+      onDataFiltered: (count) => {
+        this._filteredRows = count;
+        this._updateStatusBar();
+      },
+    });
+
+    this._exportBtn.disabled = false;
+    if (this._searchInput.value.trim()) {
+      this._applyGlobalSearch();
+    }
+    this._updateStatusBar();
+  }
+
+  _applyGlobalSearch() {
+    if (!this._table) return;
+    const query = this._searchInput.value.trim().toLowerCase();
+    if (!query) {
+      this._table.clearFilter(false);
+      return;
+    }
+    this._table.setFilter((rowData) => {
+      for (const [k, v] of Object.entries(rowData)) {
+        if (k === "_rowNum") continue;
+        if (String(v ?? "").toLowerCase().includes(query)) {
+          return true;
+        }
+      }
+      return false;
+    });
+  }
+
+  _updateStatusBar() {
+    if (!this._currentFile) {
+      this._statusText.textContent = "Idle";
+      return;
+    }
+    const delimLabel = this._detectedDelimiter === "\t" ? "TAB" : JSON.stringify(this._detectedDelimiter);
+    const sizeKb =
+      typeof this._currentFile.size === "number"
+        ? `${(this._currentFile.size / 1024).toFixed(1)} KB`
+        : "";
+    const rowPart =
+      this._filteredRows !== this._totalRows
+        ? `${this._filteredRows.toLocaleString()} / ${this._totalRows.toLocaleString()} rows`
+        : `${this._totalRows.toLocaleString()} rows`;
+    this._statusText.textContent = [
+      rowPart,
+      `${this._totalCols} cols`,
+      `Encoding: ${this._encoding}`,
+      `Delimiter: ${delimLabel}`,
+      sizeKb,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
+  dispose() {
+    this._destroyTable();
+    for (const unsub of this._unsubs) {
+      unsub();
+    }
+    this._unsubs = [];
   }
 }
 
@@ -1786,6 +2267,7 @@ export class WorkspaceWatermark {
           <button class="btn btn-secondary btn-sm" type="button" data-open-panel="novnc">+ noVNC</button>
           <button class="btn btn-secondary btn-sm" type="button" data-open-panel="script">+ Command Script</button>
           <button class="btn btn-secondary btn-sm" type="button" data-open-panel="files">+ Files</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-open-panel="csv">+ CSV Viewer</button>
         </div>
         <div class="watermark-footer">
           <button class="btn btn-primary btn-sm watermark-reset-btn" type="button">Restore Default Layout</button>

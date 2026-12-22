@@ -93,6 +93,7 @@ export class ControlStore {
       loading: true,
       error: null,
     };
+    this.activeCsvFile = null;
   }
 
   subscribe(eventName, handler) {
@@ -118,6 +119,15 @@ export class ControlStore {
 
   notify(message, isError = false) {
     this._emit("feedback", { message, isError });
+  }
+
+  openCsvFile(fileDescriptor) {
+    if (!fileDescriptor) return;
+    this.activeCsvFile = {
+      ...fileDescriptor,
+      _openedAt: Date.now(),
+    };
+    this._emit("open_csv", this.activeCsvFile);
   }
 
   isWsOpen() {

@@ -1,6 +1,7 @@
 import { ControlStore } from "./store.js";
 import {
   CommandsPanel,
+  CsvViewerPanel,
   FileBrowserPanel,
   LogsPanel,
   NoVncPanel,
@@ -69,6 +70,10 @@ store.subscribe("health", (health) => {
 
 store.subscribe("feedback", ({ message, isError }) => {
   showToast(message, isError);
+});
+
+store.subscribe("open_csv", () => {
+  addOrFocusPanel("csv");
 });
 
 let api = null;
@@ -417,6 +422,8 @@ api = createDockview(dockviewRoot, {
         return new ScriptPanel(store);
       case "files":
         return new FileBrowserPanel(store);
+      case "csv":
+        return new CsvViewerPanel(store);
       default:
         throw new Error(`Unknown panel component: ${options.name}`);
     }
