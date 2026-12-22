@@ -22,10 +22,17 @@ SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 if SRC_DIR not in sys.path:
   sys.path.insert(0, SRC_DIR)
 
-from control.commands import UnknownCommandError, build_default_registry
+from control.commands import (
+  CommandCategory,
+  CommandRegistry,
+  UnknownCommandError,
+  build_default_registry,
+)
 from control.log_bridge import WebSocketPrompter
 from control.models import (
   ClearQueueResponse,
+  CommandDefinition,
+  CommandsResponse,
   HealthResponse,
   LogsResponse,
   QueuedJob,
@@ -199,6 +206,31 @@ def create_app(
   def get_logs(limit: int = Query(default=200, ge=1, le=500)) -> LogsResponse:
     bridge: WebSocketPrompter = app.state.prompter
     return LogsResponse(logs=bridge.recent_logs(limit=limit))
+
+  @app.get("/api/commands", response_model=CommandsResponse)
+  def list_commands(
+    category: CommandCategory | None = Query(
+      default=None,
+      description="Optional category ID filter.",
+    ),
+    include_advanced: bool = Query(
+      default=True,
+      description="When false, excludes commands marked as advanced.",
+    ),
+  ) -> CommandsResponse:
+    reg: CommandRegistry = getattr(app.state, "registry", registry)
+    return reg.list_command_definitions(
+      category=category,
+      include_advanced=include_advanced,
+    )
+
+  @app.get("/api/commands/{command_name}", response_model=CommandDefinition)
+  def get_command(command_name: str) -> CommandDefinition:
+    reg: CommandRegistry = getattr(app.state, "registry", registry)
+    try:
+      return reg.describe_command(command_name)
+    except UnknownCommandError as exc:
+      raise HTTPException(status_code=404, detail=str(exc)) from exc
 
   @app.websocket("/ws")
   async def websocket_endpoint(ws: WebSocket) -> None:

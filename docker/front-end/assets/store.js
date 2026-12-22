@@ -87,6 +87,12 @@ export class ControlStore {
       history: [],
     };
     this.logs = [];
+    this.commandCatalog = {
+      categories: [],
+      commands: [],
+      loading: true,
+      error: null,
+    };
   }
 
   subscribe(eventName, handler) {
@@ -294,6 +300,9 @@ export class ControlStore {
     ws.addEventListener("open", () => {
       this._reconnectDelayMs = 1000;
       this._setWsStatus("WS: Connected", "pill-ok", true);
+      if (!this.commandCatalog.loading && this.commandCatalog.commands.length === 0) {
+        this.fetchCommandCatalog();
+      }
     });
 
     ws.addEventListener("message", (event) => {
@@ -317,6 +326,36 @@ export class ControlStore {
     ws.addEventListener("error", () => {
       ws.close();
     });
+  }
+
+  async fetchCommandCatalog() {
+    this.commandCatalog = {
+      ...this.commandCatalog,
+      loading: true,
+      error: null,
+    };
+    this._emit("commands", this.commandCatalog);
+    try {
+      const res = await fetch("/api/commands", { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || `HTTP ${res.status}`);
+      }
+      this.commandCatalog = {
+        categories: Array.isArray(data.categories) ? data.categories : [],
+        commands: Array.isArray(data.commands) ? data.commands : [],
+        loading: false,
+        error: null,
+      };
+    } catch (err) {
+      this.commandCatalog = {
+        ...this.commandCatalog,
+        loading: false,
+        error: err.message || "Failed to load commands",
+      };
+    }
+    this._emit("commands", this.commandCatalog);
+    return this.commandCatalog;
   }
 
   async pollHealth() {
@@ -347,6 +386,7 @@ export class ControlStore {
     this._started = true;
 
     this._connectWebSocket();
+    this.fetchCommandCatalog();
     this.pollHealth();
 
     setInterval(() => {

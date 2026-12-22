@@ -24,6 +24,7 @@ Standard DOM locators (XPath/CSS) cannot inspect elements drawn inside a `<canva
 ```text
 mex-puppet/
 ├── README.md                                 # This documentation file
+├── Command-Categorization-README.md          # Guide to editing command categories, order, and GUI metadata
 ├── requirements.txt                          # Python dependencies
 ├── design.md                                 # UML Mermaid class diagram & architectural layers
 └── src/
@@ -65,7 +66,7 @@ mex-puppet/
 - **`main.py`**:
   Reads `DOWNLOAD_DIR` (defaults to `/app/downloaded` in `docker/mex-puppet/Dockerfile`), waits for the X11 display `:0` socket, eagerly launches `MexalPuppet(logger, base_download_dir, startup_date, raise_on_error=True)`, starts the single-worker `CommandQueueManager`, and serves FastAPI + Uvicorn on `0.0.0.0:8000` (internal Docker network only, proxied by `front-end` Nginx):
   - **WebSocket (`/ws`)**: Sends an initial state/queue/log snapshot on connect, accepts JSON `command` frames (validated and queued in FIFO order — including utility/flow-control commands `send_telegram_message` with `{"message": "<text>"}`, never-failing `clear_queue_on_error` with `{"count": <int>}`, and `clear_tmp_dir` to empty `/tmp/mex-puppet`), and broadcasts live `log`, `job_event`, `queue_updated`, and `state_updated` events.
-  - **REST API (`/api/*`)**: Strictly health and queue inspection/cancellation/clearing (`GET /api/health`, `GET /api/queue`, `GET /api/queue/{job_id}`, `DELETE /api/queue/{job_id}`, `DELETE /api/queue`, `GET /api/logs`).
+  - **REST API (`/api/*`)**: Health, command catalog/metadata, and queue inspection/cancellation/clearing (`GET /api/health`, `GET /api/commands`, `GET /api/commands/{command_name}`, `GET /api/queue`, `GET /api/queue/{job_id}`, `DELETE /api/queue/{job_id}`, `DELETE /api/queue`, `GET /api/logs`). See [`Command-Categorization-README.md`](./Command-Categorization-README.md) for how to customize command categories and GUI annotations.
 - **`MexalPupet.py` (`MexalPuppet`)**:
   Manages the Selenium `webdriver.Firefox` session (with a custom Windows Chrome User-Agent override and `browser.download.alwaysOpenPanel = False`) and coordinates all high-level workflows, writing timestamped outputs to `/app/downloaded`.
 

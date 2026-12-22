@@ -412,19 +412,104 @@ input[type="date"] {
   font-size: 0.84rem;
 }
 
-.retry-attempts-input,
-.batch-step-days {
-  width: 68px;
+.batch-step-days,
+.cmd-input-num {
+  width: 72px;
 }
 
-.choose-year-input,
-.clear-on-err-count-input {
-  width: 84px;
+.cmd-input-year {
+  width: 88px;
 }
 
-.telegram-msg-input {
-  flex: 1 1 180px;
-  min-width: 140px;
+.commands-panel > .dv-panel-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.cmd-category-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cmd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface-alt);
+  border: 1px solid var(--overlay);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.cmd-card-advanced {
+  border-style: dashed;
+}
+
+.cmd-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cmd-card-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cmd-card-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.cmd-card-name {
+  font-size: 0.72rem;
+  color: var(--subtext);
+  padding: 1px 5px;
+}
+
+.cmd-card-desc {
+  font-size: 0.75rem;
+  color: var(--subtext);
+}
+
+.cmd-card-controls {
+  margin-top: 2px;
+}
+
+.cmd-param-label[title] > span {
+  text-decoration: underline dotted var(--overlay-hover);
+  text-underline-offset: 2px;
+  cursor: help;
+}
+
+.cmd-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.cmd-badge-advanced {
+  background: rgba(249, 226, 175, 0.16);
+  color: var(--yellow);
+}
+
+.btn-advanced {
+  border: 1px dashed var(--yellow);
+}
+
+.cmd-error-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
 
 .batch-preview {

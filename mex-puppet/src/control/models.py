@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -72,3 +72,51 @@ class ClearQueueResponse(BaseModel):
 
 class LogsResponse(BaseModel):
   logs: list[LogEvent]
+
+
+class ParamConstraints(BaseModel):
+  min: int | float | None = None
+  max: int | float | None = None
+  min_length: int | None = None
+  max_length: int | None = None
+  pattern: str | None = None
+
+
+class CommandParamDefinition(BaseModel):
+  name: str
+  label: str
+  description: str
+  type: Literal["string", "integer", "number", "boolean"]
+  format: str | None = None
+  required: bool
+  nullable: bool
+  default: Any = None
+  placeholder: str | None = None
+  constraints: ParamConstraints = Field(default_factory=ParamConstraints)
+
+
+class CommandCategoryDefinition(BaseModel):
+  id: str
+  label: str
+  description: str
+  order: int
+
+
+class CommandDefinition(BaseModel):
+  name: str
+  label: str
+  description: str
+  category: str
+  order: int
+  advanced: bool = False
+  ui_variant: str = "secondary"
+  retryable: bool = True
+  mutates_state: bool = False
+  mutates_download_dir: bool = False
+  params: list[CommandParamDefinition] = Field(default_factory=list)
+  params_schema: dict[str, Any] = Field(default_factory=dict)
+
+
+class CommandsResponse(BaseModel):
+  categories: list[CommandCategoryDefinition] = Field(default_factory=list)
+  commands: list[CommandDefinition] = Field(default_factory=list)

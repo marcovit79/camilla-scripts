@@ -6,8 +6,10 @@ import {
 } from "./store.js";
 
 const LOG_FILTERS_STORAGE_KEY = "mex_puppet_log_filters_v1";
+const SHOW_ADVANCED_STORAGE_KEY = "mex_puppet_show_advanced_cmds_v1";
 const ALL_LOG_LEVELS = ["debug", "info", "warn", "error", "fatal"];
 const MAX_RENDERED_LOGS = 600;
+const ALLOWED_UI_VARIANTS = new Set(["primary", "secondary", "success", "danger", "accent"]);
 
 export const PANEL_DEFINITIONS = {
   commands: {
@@ -36,6 +38,26 @@ export const PANEL_DEFINITIONS = {
   },
 };
 
+function loadShowAdvanced() {
+  try {
+    return localStorage.getItem(SHOW_ADVANCED_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function saveShowAdvanced(enabled) {
+  try {
+    localStorage.setItem(SHOW_ADVANCED_STORAGE_KEY, enabled ? "true" : "false");
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function resolveVariantClass(variant) {
+  return ALLOWED_UI_VARIANTS.has(variant) ? `btn-${variant}` : "btn-secondary";
+}
+
 function loadLogFilters() {
   try {
     const raw = localStorage.getItem(LOG_FILTERS_STORAGE_KEY);
@@ -57,14 +79,17 @@ function saveLogFilters(levelSet) {
 }
 
 /**
- * Panel 1: Enqueue Commands (all command-producing actions including folder & retry commands)
+ * Panel 1: Enqueue Commands (dynamically generated from GET /api/commands ->
+ * CommandRegistry.list_command_definitions()).
  */
 export class CommandsPanel {
   constructor(store) {
     this._store = store;
     this._unsubs = [];
+    this._showAdvanced = loadShowAdvanced();
+    this._boundInputs = new Map();
     this._element = document.createElement("div");
-    this._element.className = "dv-panel-scroll commands-panel";
+    this._element.className = "dv-panel-fill commands-panel";
   }
 
   get element() {
@@ -72,266 +97,480 @@ export class CommandsPanel {
   }
 
   init() {
-    const now = new Date();
-    const todayIso = now.toISOString().slice(0, 10);
-    const currentYear = String(now.getFullYear());
-
     this._element.innerHTML = `
-      <div class="panel-inner">
-        <section class="panel-section">
-          <div class="section-head">
-            <h3>Session</h3>
-            <span class="hint-text">Queued automatically when busy</span>
-          </div>
-          <div class="btn-row">
-            <button class="btn btn-secondary" type="button" data-cmd="reopen_browser">Reopen Browser</button>
-            <button class="btn btn-primary" type="button" data-cmd="open_login">Open</button>
-            <button class="btn btn-success" type="button" data-cmd="login">Login</button>
-            <button class="btn btn-danger" type="button" data-cmd="logout">Logout</button>
-          </div>
-        </section>
-
-        <section class="panel-section">
-          <div class="section-head">
-            <h3>Folder &amp; Retry Settings</h3>
-          </div>
-          <form class="cmd-form subdir-form">
-            <label class="inline-field grow-field">
-              <span>Folder</span>
-              <input
-                class="subdir-input"
-                type="text"
-                placeholder="e.g. 2026-12-17 or batch/weekly"
-                autocomplete="off"
-                required
-              >
-            </label>
-            <button class="btn btn-primary btn-sm" type="submit">Set Folder</button>
-            <button class="btn btn-secondary btn-sm reset-dir-btn" type="button">Reset Today</button>
-          </form>
-          <form class="cmd-form cmd-subrow retry-form">
-            <label class="inline-field">
-              <span>Retry attempts</span>
-              <input
-                class="retry-attempts-input"
-                type="number"
-                min="1"
-                step="1"
-                value="1"
-                required
-              >
-            </label>
-            <button class="btn btn-primary btn-sm" type="submit">Set Retries</button>
-          </form>
-        </section>
-
-        <section class="panel-section">
-          <div class="section-head">
-            <h3>Company Year &amp; Inventory Export</h3>
-          </div>
-          <div class="btn-row">
-            <label class="inline-field">
-              <span>Anno</span>
-              <input class="choose-year-input" type="number" min="1900" max="2100" step="1" value="${currentYear}">
-            </label>
-            <button class="btn btn-primary choose-year-btn" type="button">Scegli Anno</button>
-          </div>
-          <div class="btn-row cmd-subrow">
-            <label class="inline-field">
-              <span>Data rif.</span>
-              <input class="inv-date-input" type="date" value="${todayIso}">
-            </label>
-            <button class="btn btn-primary export-inv-btn" type="button">Esporta Inventario</button>
-          </div>
-        </section>
-
-        <section class="panel-section">
-          <div class="section-head">
-            <h3>Batch Inventory Export</h3>
-            <span class="hint-text">Inclusive date range</span>
-          </div>
-          <form class="batch-form">
-            <label class="inline-field">
-              <span>From</span>
-              <input class="batch-from-date" type="date" value="${todayIso}" required>
-            </label>
-            <label class="inline-field">
-              <span>To</span>
-              <input class="batch-to-date" type="date" value="${todayIso}" required>
-            </label>
-            <label class="inline-field">
-              <span>Step (days)</span>
-              <input class="batch-step-days" type="number" min="1" step="1" value="1" required>
-            </label>
-            <button class="btn btn-primary batch-enqueue-btn" type="submit">Enqueue Batch</button>
-          </form>
-          <div class="batch-preview"></div>
-        </section>
-
-        <section class="panel-section">
-          <div class="section-head">
-            <h3>Warehouse Journal Export</h3>
-            <span class="hint-text">Single day or full month</span>
-          </div>
-          <form class="cmd-form journal-form">
-            <label class="inline-field">
-              <span>Data rif.</span>
-              <input class="journal-date-input" type="date" value="${todayIso}">
-            </label>
-            <label class="inline-field checkbox-field">
-              <input class="journal-all-month-input" type="checkbox">
-              <span>Tutto il mese</span>
-            </label>
-            <button class="btn btn-primary export-journal-btn" type="submit">Esporta Giornale</button>
-          </form>
-        </section>
-
-        <section class="panel-section">
-          <div class="section-head">
-            <h3>CSV Archives</h3>
-          </div>
-          <div class="btn-row">
-            <button class="btn btn-secondary" type="button" data-cmd="export_archivi_articoli">Articoli</button>
-            <button class="btn btn-secondary" type="button" data-cmd="export_archivi_alias">Alias</button>
-            <button class="btn btn-secondary" type="button" data-cmd="export_archivi_fornitori">Fornitori</button>
-            <button class="btn btn-secondary" type="button" data-cmd="export_articles_nature">Nature Art.</button>
-            <button class="btn btn-secondary" type="button" data-cmd="export_articles_categories">Cat. Art.</button>
-          </div>
-        </section>
-
-        <section class="panel-section">
-          <div class="section-head">
-            <h3>Reports &amp; Delivery</h3>
-          </div>
-          <div class="btn-row">
-            <button class="btn btn-accent" type="button" data-cmd="generate_xlsx_files">Weekly XLSX</button>
-            <button class="btn btn-accent" type="button" data-cmd="send_reports">Send Telegram</button>
-          </div>
-        </section>
-
-        <section class="panel-section">
-          <div class="section-head">
-            <h3>Utility &amp; Flow Control</h3>
-          </div>
-          <form class="btn-row telegram-msg-form">
-            <input
-              class="telegram-msg-input"
-              type="text"
-              placeholder="Telegram message..."
-              maxlength="4096"
-              autocomplete="off"
-              required
-            >
-            <button class="btn btn-accent" type="submit">Send Message</button>
-          </form>
-          <form class="btn-row cmd-subrow clear-on-err-form">
-            <label class="inline-field">
-              <span>Count</span>
-              <input
-                class="clear-on-err-count-input"
-                type="number"
-                step="1"
-                value="0"
-                required
-              >
-            </label>
-            <button class="btn btn-secondary" type="submit">Clear Queue on Error</button>
-            <span class="hint-text">&gt;0 remove N &middot; 0 all &middot; &lt;0 keep |N|</span>
-          </form>
-          <div class="btn-row cmd-subrow">
-            <button class="btn btn-secondary" type="button" data-cmd="clear_tmp_dir">Clear Tmp</button>
-            <span class="hint-text">Empty <code>/tmp/mex-puppet</code> (WebDAV tmp)</span>
-          </div>
-        </section>
+      <div class="panel-toolbar commands-toolbar">
+        <span class="hint-text">Queued automatically when busy</span>
+        <div class="panel-toolbar-right">
+          <label class="inline-field checkbox-field advanced-toggle" title="Show low-level / API-oriented commands">
+            <input class="show-advanced-checkbox" type="checkbox" ${this._showAdvanced ? "checked" : ""}>
+            <span class="show-advanced-label">Advanced</span>
+          </label>
+          <button class="btn btn-secondary btn-sm reload-commands-btn" type="button" title="Reload command definitions from /api/commands">Refresh</button>
+        </div>
+      </div>
+      <div class="dv-panel-scroll">
+        <div class="panel-inner commands-container"></div>
       </div>
     `;
 
     const root = this._element;
-    const subdirForm = root.querySelector(".subdir-form");
-    const subdirInput = root.querySelector(".subdir-input");
-    const resetDirBtn = root.querySelector(".reset-dir-btn");
-    const retryForm = root.querySelector(".retry-form");
-    const retryAttemptsInput = root.querySelector(".retry-attempts-input");
-    const chooseYearInput = root.querySelector(".choose-year-input");
-    const chooseYearBtn = root.querySelector(".choose-year-btn");
-    const invDateInput = root.querySelector(".inv-date-input");
-    const exportInvBtn = root.querySelector(".export-inv-btn");
-    const batchForm = root.querySelector(".batch-form");
-    const batchFromDate = root.querySelector(".batch-from-date");
-    const batchToDate = root.querySelector(".batch-to-date");
-    const batchStepDays = root.querySelector(".batch-step-days");
-    const batchEnqueueBtn = root.querySelector(".batch-enqueue-btn");
-    const batchPreview = root.querySelector(".batch-preview");
-    const journalForm = root.querySelector(".journal-form");
-    const journalDateInput = root.querySelector(".journal-date-input");
-    const journalAllMonthInput = root.querySelector(".journal-all-month-input");
-    const telegramMsgForm = root.querySelector(".telegram-msg-form");
-    const telegramMsgInput = root.querySelector(".telegram-msg-input");
-    const clearOnErrForm = root.querySelector(".clear-on-err-form");
-    const clearOnErrCountInput = root.querySelector(".clear-on-err-count-input");
+    this._container = root.querySelector(".commands-container");
+    this._advancedToggleWrap = root.querySelector(".advanced-toggle");
+    this._advancedCheckbox = root.querySelector(".show-advanced-checkbox");
+    this._advancedLabel = root.querySelector(".show-advanced-label");
+    this._reloadBtn = root.querySelector(".reload-commands-btn");
 
-    const syncRuntimeDefaults = (state) => {
-      if (!state) return;
-      if (state.download_subdir && document.activeElement !== subdirInput) {
-        subdirInput.value = state.download_subdir;
+    this._advancedCheckbox.addEventListener("change", () => {
+      this._showAdvanced = Boolean(this._advancedCheckbox.checked);
+      saveShowAdvanced(this._showAdvanced);
+      this._renderCatalog(this._store.commandCatalog);
+    });
+
+    this._reloadBtn.addEventListener("click", () => {
+      this._store.fetchCommandCatalog();
+    });
+
+    const onCommands = (catalog) => this._renderCatalog(catalog);
+    const onState = (state) => this._syncRuntimeDefaults(state);
+
+    this._renderCatalog(this._store.commandCatalog);
+    this._unsubs.push(this._store.subscribe("commands", onCommands));
+    this._unsubs.push(this._store.subscribe("state", onState));
+  }
+
+  _syncRuntimeDefaults(state) {
+    if (!state) return;
+    const subdirInput = this._boundInputs.get("set_download_subdir.subdir");
+    if (subdirInput && state.download_subdir && document.activeElement !== subdirInput) {
+      subdirInput.value = state.download_subdir;
+    }
+    const retryInput = this._boundInputs.get("set_retry_attempts.retry_attempts");
+    if (
+      retryInput &&
+      typeof state.retry_attempts === "number" &&
+      document.activeElement !== retryInput
+    ) {
+      retryInput.value = String(state.retry_attempts);
+    }
+  }
+
+  _renderCatalog(catalog) {
+    this._boundInputs.clear();
+    this._container.innerHTML = "";
+
+    const commands = Array.isArray(catalog?.commands) ? catalog.commands : [];
+    const categories = Array.isArray(catalog?.categories) ? catalog.categories : [];
+    const advancedCount = commands.filter((cmd) => cmd.advanced).length;
+
+    this._reloadBtn.disabled = Boolean(catalog?.loading);
+    this._advancedToggleWrap.classList.toggle("hidden", advancedCount === 0);
+    this._advancedLabel.textContent =
+      advancedCount > 0 ? `Advanced (${advancedCount})` : "Advanced";
+
+    if (catalog?.loading && commands.length === 0) {
+      const loading = document.createElement("div");
+      loading.className = "empty-state";
+      loading.textContent = "Loading command definitions from /api/commands...";
+      this._container.append(loading);
+      return;
+    }
+
+    if (catalog?.error && commands.length === 0) {
+      const errBox = document.createElement("section");
+      errBox.className = "panel-section cmd-error-box";
+      const msg = document.createElement("div");
+      msg.className = "job-error";
+      msg.textContent = `Failed to load commands: ${catalog.error}`;
+      const retryBtn = document.createElement("button");
+      retryBtn.type = "button";
+      retryBtn.className = "btn btn-primary btn-sm";
+      retryBtn.textContent = "Retry";
+      retryBtn.addEventListener("click", () => this._store.fetchCommandCatalog());
+      errBox.append(msg, retryBtn);
+      this._container.append(errBox);
+      return;
+    }
+
+    const visibleCommands = commands.filter((cmd) => this._showAdvanced || !cmd.advanced);
+    if (visibleCommands.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = "No commands available.";
+      this._container.append(empty);
+      return;
+    }
+
+    const byCategory = new Map();
+    for (const cmd of visibleCommands) {
+      if (!byCategory.has(cmd.category)) {
+        byCategory.set(cmd.category, []);
+      }
+      byCategory.get(cmd.category).push(cmd);
+    }
+
+    const orderedCategories = [...categories].sort(
+      (a, b) => (a.order ?? 999) - (b.order ?? 999) || String(a.id).localeCompare(String(b.id))
+    );
+    const knownCategoryIds = new Set(orderedCategories.map((c) => c.id));
+    for (const catId of byCategory.keys()) {
+      if (!knownCategoryIds.has(catId)) {
+        orderedCategories.push({ id: catId, label: catId, description: "", order: 999 });
+      }
+    }
+
+    const now = new Date();
+    const todayIso = now.toISOString().slice(0, 10);
+    const currentYear = String(now.getFullYear());
+    const hasExportInventario = commands.some((cmd) => cmd.name === "export_inventario");
+
+    for (const category of orderedCategories) {
+      const catCommands = byCategory.get(category.id);
+      if (!catCommands || catCommands.length === 0) continue;
+
+      this._container.append(
+        this._buildCategorySection(category, catCommands, todayIso, currentYear)
+      );
+
+      if (category.id === "exports" && hasExportInventario) {
+        this._container.append(this._buildBatchInventorySection(todayIso));
+      }
+    }
+
+    this._syncRuntimeDefaults(this._store.runtimeState);
+  }
+
+  _buildCategorySection(category, commands, todayIso, currentYear) {
+    const section = document.createElement("section");
+    section.className = "panel-section cmd-category-section";
+    section.dataset.category = category.id;
+
+    const head = document.createElement("div");
+    head.className = "section-head";
+    const title = document.createElement("h3");
+    title.textContent = category.label || category.id;
+    head.append(title);
+    if (category.description) {
+      const hint = document.createElement("span");
+      hint.className = "hint-text";
+      hint.textContent = category.description;
+      head.append(hint);
+    }
+    section.append(head);
+
+    const body = document.createElement("div");
+    body.className = "cmd-category-body";
+
+    let currentBtnRow = null;
+    for (const cmd of commands) {
+      const params = Array.isArray(cmd.params) ? cmd.params : [];
+      if (params.length === 0) {
+        if (!currentBtnRow) {
+          currentBtnRow = document.createElement("div");
+          currentBtnRow.className = "btn-row";
+          body.append(currentBtnRow);
+        }
+        currentBtnRow.append(this._buildSimpleCommandButton(cmd));
+      } else {
+        currentBtnRow = null;
+        body.append(this._buildParameterizedCommandForm(cmd, todayIso, currentYear));
+      }
+    }
+
+    section.append(body);
+    return section;
+  }
+
+  _buildSimpleCommandButton(cmd) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `btn ${resolveVariantClass(cmd.ui_variant)}${cmd.advanced ? " btn-advanced" : ""}`;
+    btn.dataset.cmd = cmd.name;
+    btn.textContent = cmd.label || cmd.name;
+    const descParts = [cmd.description, cmd.advanced ? "[Advanced]" : ""].filter(Boolean);
+    if (descParts.length) {
+      btn.title = descParts.join(" ");
+    }
+    btn.addEventListener("click", () => {
+      this._store.sendCommand(cmd.name, {});
+    });
+    return btn;
+  }
+
+  _buildParameterizedCommandForm(cmd, todayIso, currentYear) {
+    const form = document.createElement("form");
+    form.className = `cmd-card${cmd.advanced ? " cmd-card-advanced" : ""}`;
+    form.dataset.cmd = cmd.name;
+
+    const header = document.createElement("div");
+    header.className = "cmd-card-head";
+
+    const titleWrap = document.createElement("div");
+    titleWrap.className = "cmd-card-title-wrap";
+    const titleEl = document.createElement("span");
+    titleEl.className = "cmd-card-title";
+    titleEl.textContent = cmd.label || cmd.name;
+    titleWrap.append(titleEl);
+
+    if (cmd.advanced) {
+      const badge = document.createElement("span");
+      badge.className = "cmd-badge cmd-badge-advanced";
+      badge.textContent = "Advanced";
+      titleWrap.append(badge);
+    }
+
+    const nameCode = document.createElement("code");
+    nameCode.className = "cmd-card-name";
+    nameCode.textContent = cmd.name;
+    nameCode.title = "WebSocket command name";
+
+    header.append(titleWrap, nameCode);
+    form.append(header);
+
+    if (cmd.description) {
+      const desc = document.createElement("div");
+      desc.className = "cmd-card-desc";
+      desc.textContent = cmd.description;
+      form.append(desc);
+    }
+
+    const controls = document.createElement("div");
+    controls.className = "cmd-form cmd-card-controls";
+
+    const fieldBindings = [];
+    for (const param of cmd.params) {
+      const binding = this._buildParamControl(cmd, param, todayIso, currentYear);
+      fieldBindings.push(binding);
+      this._boundInputs.set(`${cmd.name}.${param.name}`, binding.input);
+      controls.append(binding.el);
+    }
+
+    const submitBtn = document.createElement("button");
+    submitBtn.type = "submit";
+    submitBtn.className = `btn ${resolveVariantClass(cmd.ui_variant)} btn-sm`;
+    submitBtn.textContent = cmd.label || cmd.name;
+    if (cmd.description) {
+      submitBtn.title = cmd.description;
+    }
+    controls.append(submitBtn);
+    form.append(controls);
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const result = this._collectAndValidateParams(fieldBindings);
+      if (result.error) {
+        this._store.notify(result.error, true);
+        return;
+      }
+      const sent = this._store.sendCommand(cmd.name, result.params);
+      if (sent && cmd.name === "send_telegram_message") {
+        const msgInput = this._boundInputs.get("send_telegram_message.message");
+        if (msgInput) {
+          msgInput.value = "";
+        }
+      }
+    });
+
+    return form;
+  }
+
+  _buildParamControl(cmd, param, todayIso, currentYear) {
+    const labelEl = document.createElement("label");
+    const constraints = param.constraints || {};
+    const input = document.createElement("input");
+    input.name = param.name;
+    input.dataset.param = param.name;
+
+    if (param.description) {
+      labelEl.title = param.description;
+      input.title = param.description;
+    }
+
+    if (param.type === "boolean") {
+      labelEl.className = "inline-field checkbox-field cmd-param-label";
+      input.type = "checkbox";
+      input.checked = Boolean(param.default);
+      const span = document.createElement("span");
+      span.textContent = param.label || param.name;
+      labelEl.append(input, span);
+      return { el: labelEl, input, param };
+    }
+
+    const span = document.createElement("span");
+    span.textContent = param.label || param.name;
+
+    if (param.type === "string" && param.format === "date") {
+      labelEl.className = "inline-field cmd-param-label";
+      input.type = "date";
+      input.value =
+        typeof param.default === "string" && param.default ? param.default : todayIso;
+      if (param.required) input.required = true;
+    } else if (param.type === "integer" || param.type === "number") {
+      labelEl.className = "inline-field cmd-param-label";
+      input.type = "number";
+      input.step = param.type === "integer" ? "1" : "any";
+      input.className = param.format === "year" ? "cmd-input-year" : "cmd-input-num";
+      if (constraints.min !== null && constraints.min !== undefined) {
+        input.min = String(constraints.min);
+      }
+      if (constraints.max !== null && constraints.max !== undefined) {
+        input.max = String(constraints.max);
+      }
+      if (param.placeholder) input.placeholder = param.placeholder;
+      if (param.required) input.required = true;
+
+      if (param.default !== null && param.default !== undefined) {
+        input.value = String(param.default);
+      } else if (param.format === "year") {
+        input.value = currentYear;
+      } else if (constraints.min !== null && constraints.min !== undefined) {
+        input.value = String(constraints.min);
+      }
+    } else {
+      labelEl.className = "inline-field grow-field cmd-param-label";
+      input.type = "text";
+      input.autocomplete = "off";
+      if (param.placeholder) input.placeholder = param.placeholder;
+      if (constraints.min_length !== null && constraints.min_length !== undefined) {
+        input.minLength = constraints.min_length;
+      }
+      if (constraints.max_length !== null && constraints.max_length !== undefined) {
+        input.maxLength = constraints.max_length;
+      }
+      if (constraints.pattern) input.pattern = constraints.pattern;
+      if (param.required) input.required = true;
+      if (param.default !== null && param.default !== undefined) {
+        input.value = String(param.default);
+      }
+    }
+
+    labelEl.append(span, input);
+    return { el: labelEl, input, param };
+  }
+
+  _collectAndValidateParams(fieldBindings) {
+    const params = {};
+    for (const { input, param } of fieldBindings) {
+      const label = param.label || param.name;
+      const constraints = param.constraints || {};
+
+      if (param.type === "boolean") {
+        params[param.name] = Boolean(input.checked);
+        continue;
+      }
+
+      if (param.type === "integer") {
+        const raw = input.value.trim();
+        if (!raw) {
+          if (param.required) {
+            return { error: `${label} is required.` };
+          }
+          continue;
+        }
+        if (!/^[+-]?\d+$/.test(raw)) {
+          return { error: `${label} must be an integer.` };
+        }
+        const parsed = Number.parseInt(raw, 10);
+        if (constraints.min !== null && constraints.min !== undefined && parsed < constraints.min) {
+          return { error: `${label} must be >= ${constraints.min}.` };
+        }
+        if (constraints.max !== null && constraints.max !== undefined && parsed > constraints.max) {
+          return { error: `${label} must be <= ${constraints.max}.` };
+        }
+        params[param.name] = parsed;
+        continue;
+      }
+
+      if (param.type === "number") {
+        const raw = input.value.trim();
+        if (!raw) {
+          if (param.required) {
+            return { error: `${label} is required.` };
+          }
+          continue;
+        }
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed)) {
+          return { error: `${label} must be a valid number.` };
+        }
+        if (constraints.min !== null && constraints.min !== undefined && parsed < constraints.min) {
+          return { error: `${label} must be >= ${constraints.min}.` };
+        }
+        if (constraints.max !== null && constraints.max !== undefined && parsed > constraints.max) {
+          return { error: `${label} must be <= ${constraints.max}.` };
+        }
+        params[param.name] = parsed;
+        continue;
+      }
+
+      // String parameter
+      const raw = param.format === "text" ? input.value : input.value.trim();
+      if (!raw.trim()) {
+        if (param.required) {
+          return { error: `${label} must not be empty.` };
+        }
+        continue;
       }
       if (
-        typeof state.retry_attempts === "number" &&
-        document.activeElement !== retryAttemptsInput
+        constraints.min_length !== null &&
+        constraints.min_length !== undefined &&
+        raw.length < constraints.min_length
       ) {
-        retryAttemptsInput.value = String(state.retry_attempts);
+        return { error: `${label} must be at least ${constraints.min_length} character(s).` };
       }
-    };
-
-    syncRuntimeDefaults(this._store.runtimeState);
-    this._unsubs.push(this._store.subscribe("state", syncRuntimeDefaults));
-
-    root.querySelectorAll("[data-cmd]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._store.sendCommand(btn.dataset.cmd, {});
-      });
-    });
-
-    subdirForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const subdir = subdirInput.value.trim();
-      if (!subdir) return;
-      this._store.sendCommand("set_download_subdir", { subdir });
-    });
-
-    resetDirBtn.addEventListener("click", () => {
-      this._store.sendCommand("reset_download_dir", {});
-    });
-
-    retryForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const raw = retryAttemptsInput.value.trim();
-      const parsed = Number.parseInt(raw, 10);
-      if (!Number.isInteger(parsed) || parsed < 1 || String(parsed) !== raw) {
-        this._store.notify("Retry attempts must be a positive integer (>= 1).", true);
-        return;
+      if (
+        constraints.max_length !== null &&
+        constraints.max_length !== undefined &&
+        raw.length > constraints.max_length
+      ) {
+        return { error: `${label} must not exceed ${constraints.max_length} characters.` };
       }
-      this._store.sendCommand("set_retry_attempts", { retry_attempts: parsed });
-    });
-
-    chooseYearBtn.addEventListener("click", () => {
-      const raw = chooseYearInput.value.trim();
-      if (!raw) {
-        this._store.sendCommand("choose_year", {});
-        return;
+      if (constraints.pattern) {
+        try {
+          const re = new RegExp(constraints.pattern);
+          if (!re.test(raw)) {
+            return { error: `${label} does not match expected format.` };
+          }
+        } catch {
+          // ignore invalid server regex
+        }
       }
-      const parsed = Number.parseInt(raw, 10);
-      if (!Number.isInteger(parsed) || parsed < 1900 || parsed > 2100 || String(parsed) !== raw) {
-        this._store.notify("Anno must be a 4-digit integer between 1900 and 2100.", true);
-        return;
-      }
-      this._store.sendCommand("choose_year", { year: parsed });
-    });
+      params[param.name] = raw;
+    }
+    return { params };
+  }
 
-    exportInvBtn.addEventListener("click", () => {
-      const refDate = invDateInput.value.trim();
-      this._store.sendCommand("export_inventario", refDate ? { ref_date: refDate } : {});
-    });
+  _buildBatchInventorySection(todayIso) {
+    const section = document.createElement("section");
+    section.className = "panel-section";
+    section.innerHTML = `
+      <div class="section-head">
+        <h3>Batch Inventory Export</h3>
+        <span class="hint-text">Inclusive date range (enqueues multiple export_inventario commands)</span>
+      </div>
+      <form class="batch-form">
+        <label class="inline-field">
+          <span>From</span>
+          <input class="batch-from-date" type="date" value="${todayIso}" required>
+        </label>
+        <label class="inline-field">
+          <span>To</span>
+          <input class="batch-to-date" type="date" value="${todayIso}" required>
+        </label>
+        <label class="inline-field">
+          <span>Step (days)</span>
+          <input class="batch-step-days" type="number" min="1" step="1" value="1" required>
+        </label>
+        <button class="btn btn-primary btn-sm batch-enqueue-btn" type="submit">Enqueue Batch</button>
+      </form>
+      <div class="batch-preview"></div>
+    `;
+
+    const batchForm = section.querySelector(".batch-form");
+    const batchFromDate = section.querySelector(".batch-from-date");
+    const batchToDate = section.querySelector(".batch-to-date");
+    const batchStepDays = section.querySelector(".batch-step-days");
+    const batchEnqueueBtn = section.querySelector(".batch-enqueue-btn");
+    const batchPreview = section.querySelector(".batch-preview");
 
     const updateBatchPreview = () => {
       const rawStep = batchStepDays.value.trim();
@@ -389,44 +628,7 @@ export class CommandsPanel {
     });
 
     updateBatchPreview();
-
-    journalForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const refDate = journalDateInput.value.trim();
-      const allMonth = Boolean(journalAllMonthInput.checked);
-      const params = { all_month: allMonth };
-      if (refDate) {
-        params.ref_date = refDate;
-      }
-      this._store.sendCommand("export_warehouse_journal", params);
-    });
-
-    telegramMsgForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const message = telegramMsgInput.value;
-      if (!message.trim()) {
-        this._store.notify("Telegram message must not be empty.", true);
-        return;
-      }
-      if (message.length > 4096) {
-        this._store.notify("Telegram message must not exceed 4096 characters.", true);
-        return;
-      }
-      if (this._store.sendCommand("send_telegram_message", { message })) {
-        telegramMsgInput.value = "";
-      }
-    });
-
-    clearOnErrForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const raw = clearOnErrCountInput.value.trim();
-      if (!/^[+-]?\d+$/.test(raw)) {
-        this._store.notify("Count must be an integer (>0 remove N, 0 all, <0 keep |N|).", true);
-        return;
-      }
-      const count = Number.parseInt(raw, 10);
-      this._store.sendCommand("clear_queue_on_error", { count });
-    });
+    return section;
   }
 
   dispose() {
@@ -434,6 +636,7 @@ export class CommandsPanel {
       unsub();
     }
     this._unsubs = [];
+    this._boundInputs.clear();
   }
 }
 
