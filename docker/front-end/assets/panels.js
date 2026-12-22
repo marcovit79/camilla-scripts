@@ -460,10 +460,6 @@ export class QueuePanel {
         <section class="panel-section status-overview">
           <div class="status-grid">
             <div class="status-tile">
-              <span class="status-label">Base Folder</span>
-              <code class="status-value base-dir-text">—</code>
-            </div>
-            <div class="status-tile">
               <span class="status-label">Active Folder</span>
               <code class="status-value active-subdir-text">—</code>
             </div>
@@ -499,7 +495,6 @@ export class QueuePanel {
     `;
 
     const root = this._element;
-    this._baseDirEl = root.querySelector(".base-dir-text");
     this._activeSubdirEl = root.querySelector(".active-subdir-text");
     this._retryAttemptsEl = root.querySelector(".retry-attempts-text");
     this._runningJobEl = root.querySelector(".running-job");
@@ -515,7 +510,6 @@ export class QueuePanel {
 
     const renderState = (state) => {
       if (!state) return;
-      this._baseDirEl.textContent = state.base_download_dir || "—";
       this._activeSubdirEl.textContent = state.download_subdir || "—";
       this._retryAttemptsEl.textContent =
         typeof state.retry_attempts === "number" ? String(state.retry_attempts) : "1";
