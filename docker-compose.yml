@@ -29,7 +29,6 @@ services:
       - "6081"
       - "8000"
     volumes:
-      - ./mex-puppet/src:/app/src
       - mex_puppet_files:/app/files
     restart: unless-stopped
 
@@ -56,8 +55,6 @@ services:
       - "4200"
       - "4214"
     volumes:
-      - ./csv-db/src:/app/src:ro
-      - ./csv-db/sql:/app/sql:ro
       - mex_puppet_files:/app/files
       - dash_data:/home/appuser/.duckdb/extension_data/dash
     restart: unless-stopped

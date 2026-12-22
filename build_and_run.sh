@@ -59,20 +59,34 @@ if [ -z "${COMPOSE_PROFILES+x}" ] && [ -f ".env" ]; then
   COMPOSE_PROFILES=$(grep -E '^[[:space:]]*COMPOSE_PROFILES=' .env | tail -n 1 | sed -E 's/^[[:space:]]*COMPOSE_PROFILES=//; s/^["'\'']|["'\'']$//g; s/[[:space:]]+//g')
 fi
 
+# Load DEVELOP from .env if not already set in the environment
+if [ -z "${DEVELOP+x}" ] && [ -f ".env" ]; then
+  DEVELOP=$(grep -E '^[[:space:]]*DEVELOP=' .env | tail -n 1 | sed -E 's/^[[:space:]]*DEVELOP=//; s/\r$//; s/^[[:space:]]+|[[:space:]]+$//g; s/^["'\'']|["'\'']$//g; s/^[[:space:]]+|[[:space:]]+$//g')
+fi
+
+COMPOSE_FILE_ARGS=(-f docker-compose.yml)
+DEVELOP_ENABLED=false
+case "${DEVELOP,,}" in
+  1|true|yes|on)
+    DEVELOP_ENABLED=true
+    COMPOSE_FILE_ARGS+=(-f docker-compose.develop.yml)
+    ;;
+esac
+
 stop_containers() {
   local running_ids=""
   local all_ids=""
 
-  if running_ids=$(COMPOSE_PROFILES="*" "${COMPOSE_ARGS[@]}" ps -q 2>/dev/null); then
+  if running_ids=$(COMPOSE_PROFILES="*" "${COMPOSE_ARGS[@]}" "${COMPOSE_FILE_ARGS[@]}" ps -q 2>/dev/null); then
     if [ -n "$running_ids" ]; then
       echo "Stopping running containers..."
-      COMPOSE_PROFILES="*" "${COMPOSE_ARGS[@]}" down
+      COMPOSE_PROFILES="*" "${COMPOSE_ARGS[@]}" "${COMPOSE_FILE_ARGS[@]}" down
       return $?
     fi
 
-    if all_ids=$(COMPOSE_PROFILES="*" "${COMPOSE_ARGS[@]}" ps -a -q 2>/dev/null) && [ -n "$all_ids" ]; then
+    if all_ids=$(COMPOSE_PROFILES="*" "${COMPOSE_ARGS[@]}" "${COMPOSE_FILE_ARGS[@]}" ps -a -q 2>/dev/null) && [ -n "$all_ids" ]; then
       echo "Cleaning up stopped containers..."
-      COMPOSE_PROFILES="*" "${COMPOSE_ARGS[@]}" down
+      COMPOSE_PROFILES="*" "${COMPOSE_ARGS[@]}" "${COMPOSE_FILE_ARGS[@]}" down
       return $?
     fi
 
@@ -82,7 +96,7 @@ stop_containers() {
 
   # Fallback for older compose tools (e.g. podman-compose) that may not support 'ps -q'
   echo "Stopping containers..."
-  COMPOSE_PROFILES="*" "${COMPOSE_ARGS[@]}" down
+  COMPOSE_PROFILES="*" "${COMPOSE_ARGS[@]}" "${COMPOSE_FILE_ARGS[@]}" down
 }
 
 if [ "$STOP" = true ]; then
@@ -100,12 +114,18 @@ else
   echo "Profile 'analytic' disabled (services: ${SERVICES[*]})"
 fi
 
+if [ "$DEVELOP_ENABLED" = true ]; then
+  echo "DEVELOP mode enabled (using docker-compose.develop.yml bind mounts)"
+else
+  echo "DEVELOP mode disabled (using baked-in image src/sql)"
+fi
+
 echo "Building the Docker Compose images..."
-"${COMPOSE_ARGS[@]}" build "${SERVICES[@]}" || exit $?
+"${COMPOSE_ARGS[@]}" "${COMPOSE_FILE_ARGS[@]}" build "${SERVICES[@]}" || exit $?
 
 if [ "$DETACH" = true ]; then
   echo "Starting the services in detached mode..."
-  "${COMPOSE_ARGS[@]}" up -d "${SERVICES[@]}" || exit $?
+  "${COMPOSE_ARGS[@]}" "${COMPOSE_FILE_ARGS[@]}" up -d "${SERVICES[@]}" || exit $?
 
   echo "Services are running in the background. Run './$(basename "$0") --stop' to stop them."
   exit 0
@@ -120,4 +140,4 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "Running the services with Docker Compose..."
-"${COMPOSE_ARGS[@]}" up "${SERVICES[@]}"
+"${COMPOSE_ARGS[@]}" "${COMPOSE_FILE_ARGS[@]}" up "${SERVICES[@]}"

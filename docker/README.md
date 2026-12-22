@@ -97,6 +97,7 @@ When the container starts, `supervisord` launches five programs in priority orde
 | :--- | :--- | :--- | :--- | :--- |
 | `mex_puppet_files` *(named volume)* | `/app/files` (R/W) | `/app/files` (R/W) | `/app/files` (R/W) | Shared storage containing `downloads/` (exported `.csv`/`.rtf`/`.xlsx`, served via `/webdav/download/` and loaded by `csv-db`) and `tmp/` (`<canvas>` PNG screenshots and OCR CSVs, served via `/webdav/tmp/`). |
 | `dash_data` *(named volume)* | — | — | `/home/appuser/.duckdb/extension_data/dash` (R/W) | Persistent storage for `gropaul/dash` saved canvases, queries, and dashboards (`dash.duckdb`). |
-| `./mex-puppet/src` *(bind mount)* | — | `/app/src` (R/W) | — | Live-mounts the Python automation and FastAPI control server source code. |
-| `./csv-db/src` *(bind mount)* | — | — | `/app/src` (RO) | Live-mounts the `csv-db` Python source code. |
-| `./csv-db/sql` *(bind mount)* | — | — | `/app/sql` (RO) | Live-mounts custom `.sql` scripts executed in alphabetical order by `csv-db`. |
+| `./mex-puppet/src` *(dev bind mount)* | — | `/app/src` (R/W) | — | Live-mounts the Python automation and FastAPI control server source code (`docker-compose.develop.yml`, enabled when `DEVELOP=true` in `./build_and_run.sh`). |
+| `./mex-puppet/scripts` *(dev bind mount)* | — | `/app/scripts` (R/W) | — | Live-mounts command script files (`docker-compose.develop.yml`, enabled when `DEVELOP=true` in `./build_and_run.sh`). |
+| `./csv-db/src` *(dev bind mount)* | — | — | `/app/src` (RO) | Live-mounts the `csv-db` Python source code (`docker-compose.develop.yml`, enabled when `DEVELOP=true`). |
+| `./csv-db/sql` *(dev bind mount)* | — | — | `/app/sql` (RO) | Live-mounts custom `.sql` scripts executed in alphabetical order by `csv-db` (`docker-compose.develop.yml`, enabled when `DEVELOP=true`). |

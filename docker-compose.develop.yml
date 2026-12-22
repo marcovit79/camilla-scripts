@@ -1,0 +1,10 @@
+services:
+  mex-puppet:
+    volumes:
+      - ./mex-puppet/src:/app/src
+      - ./mex-puppet/scripts:/app/scripts
+
+  csv-db:
+    volumes:
+      - ./csv-db/src:/app/src:ro
+      - ./csv-db/sql:/app/sql:ro

@@ -45,6 +45,7 @@ Exported data files (inventory reports and CSV archives) are automatically expos
 camilla-scripts/
 ├── README.md                                     # Main project documentation
 ├── docker-compose.yml                            # Multi-container definition (front-end + mex-puppet + optional csv-db)
+├── docker-compose.develop.yml                    # Optional dev override bind-mounting src/ and sql/ when DEVELOP=true
 ├── build_and_run.sh                              # Build and launch convenience script for Compose services
 ├── env.template                                  # Environment variables template (copy to .env)
 ├── docker/
@@ -188,7 +189,11 @@ docker compose up --build
 
 # Full stack (front-end + mex-puppet + csv-db DuckDB analytics):
 docker compose --profile analytic up --build
+
+# Development mode with live src/ and sql/ bind mounts:
+docker compose -f docker-compose.yml -f docker-compose.develop.yml --profile analytic up --build
 ```
+*(When using `./build_and_run.sh`, simply setting `DEVELOP=true` in `.env` automatically includes `docker-compose.develop.yml`.)*
 
 - **Host Port Isolation**: Only `front-end` publishes a port to the host (`127.0.0.1:8080 -> 6080`). Both `mex-puppet` (`6081`, `8000`) and `csv-db` (`4200`, `4214`) are reachable exclusively inside the Compose internal network.
 - **Shared Volume**: Exported files (`/app/files/downloads`) and temporary OCR debug screenshots/CSVs (`/app/files/tmp`) are persisted together in the single `mex_puppet_files` named volume mounted at `/app/files` across `front-end`, `mex-puppet`, and `csv-db`.
