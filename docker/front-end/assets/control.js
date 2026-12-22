@@ -1,10 +1,12 @@
 import { ControlStore } from "./store.js";
 import {
   CommandsPanel,
+  FileBrowserPanel,
   LogsPanel,
   NoVncPanel,
   PANEL_DEFINITIONS,
   QueuePanel,
+  ScriptPanel,
   WorkspaceWatermark,
 } from "./panels.js";
 
@@ -411,6 +413,10 @@ api = createDockview(dockviewRoot, {
         return new LogsPanel(store);
       case "novnc":
         return new NoVncPanel(store);
+      case "script":
+        return new ScriptPanel(store);
+      case "files":
+        return new FileBrowserPanel(store);
       default:
         throw new Error(`Unknown panel component: ${options.name}`);
     }

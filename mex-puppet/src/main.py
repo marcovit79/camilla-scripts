@@ -37,6 +37,10 @@ from control.models import (
   LogsResponse,
   QueuedJob,
   QueueSnapshot,
+  ScriptEnqueueResponse,
+  ScriptErrorResponse,
+  ScriptRequest,
+  ScriptValidateResponse,
 )
 from control.queue_manager import (
   CommandQueueManager,
@@ -44,6 +48,7 @@ from control.queue_manager import (
   JobNotFoundError,
 )
 from control.reloader import is_develop_mode
+from control.script_parser import ScriptParseError, ScriptParser
 from control.ws_hub import WebSocketHub
 from utils.Logger import Logger
 
@@ -90,6 +95,7 @@ def create_app(
   prompter = WebSocketPrompter(ws_hub=ws_hub, max_buffer=log_buffer_size)
   logger = Logger(prompter)
   registry = build_default_registry()
+  script_parser = ScriptParser(registry)
   factory = puppet_factory or _default_puppet_factory
 
   @asynccontextmanager
@@ -118,6 +124,7 @@ def create_app(
     app.state.prompter = prompter
     app.state.logger = logger
     app.state.registry = registry
+    app.state.script_parser = script_parser
     app.state.puppet = puppet
     app.state.queue_manager = queue_manager
     app.state.started_monotonic = started_monotonic
@@ -231,6 +238,35 @@ def create_app(
       return reg.describe_command(command_name)
     except UnknownCommandError as exc:
       raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+  @app.post("/api/script/validate", response_model=ScriptValidateResponse)
+  def validate_script(payload: ScriptRequest) -> ScriptValidateResponse:
+    parser: ScriptParser = getattr(app.state, "script_parser", script_parser)
+    return parser.validate(payload.script)
+
+  @app.post(
+    "/api/script/enqueue",
+    response_model=ScriptEnqueueResponse,
+    responses={422: {"model": ScriptErrorResponse}},
+  )
+  def enqueue_script(payload: ScriptRequest) -> JSONResponse:
+    parser: ScriptParser = getattr(app.state, "script_parser", script_parser)
+    qm: CommandQueueManager = app.state.queue_manager
+    try:
+      parsed = parser.parse(payload.script)
+    except ScriptParseError as exc:
+      err_payload = ScriptErrorResponse(errors=exc.errors)
+      return JSONResponse(
+        status_code=422,
+        content=err_payload.model_dump(mode="json"),
+      )
+
+    enqueued = qm.enqueue_many([(item.cmd, item.params) for item in parsed])
+    ok_payload = ScriptEnqueueResponse(enqueued_count=len(enqueued))
+    return JSONResponse(
+      status_code=200,
+      content=ok_payload.model_dump(mode="json"),
+    )
 
   @app.websocket("/ws")
   async def websocket_endpoint(ws: WebSocket) -> None:

@@ -120,3 +120,36 @@ class CommandDefinition(BaseModel):
 class CommandsResponse(BaseModel):
   categories: list[CommandCategoryDefinition] = Field(default_factory=list)
   commands: list[CommandDefinition] = Field(default_factory=list)
+
+
+class ScriptRequest(BaseModel):
+  script: str = ""
+
+
+class ScriptLineError(BaseModel):
+  line: int
+  column: int | None = None
+  raw_line: str
+  code: str
+  message: str
+
+
+class ParsedScriptCommand(BaseModel):
+  line: int
+  cmd: str
+  params: dict[str, Any] = Field(default_factory=dict)
+
+
+class ScriptValidateResponse(BaseModel):
+  valid: bool
+  command_count: int
+  resolved_variables: dict[str, str] = Field(default_factory=dict)
+  errors: list[ScriptLineError] = Field(default_factory=list)
+
+
+class ScriptEnqueueResponse(BaseModel):
+  enqueued_count: int
+
+
+class ScriptErrorResponse(BaseModel):
+  errors: list[ScriptLineError] = Field(default_factory=list)

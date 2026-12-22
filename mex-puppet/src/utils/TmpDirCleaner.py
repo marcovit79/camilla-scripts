@@ -1,4 +1,4 @@
-"""TmpDirCleaner utility for safely emptying temporary directories under system TMP_DIR."""
+"""TmpDirCleaner utility for safely emptying the mex-puppet temporary directory."""
 
 from __future__ import annotations
 
@@ -10,62 +10,94 @@ from typing import Any
 
 class TmpDirCleaner:
   """
-  Safely empties a target temporary directory by removing all child files,
-  symlinks, and subdirectories while preserving the target directory itself
-  (important for Docker volume mount points such as `/tmp/mex-puppet`).
+  Safely empties the mex-puppet temporary directory (or a subdirectory inside it)
+  by removing all child files, symlinks, and subdirectories while preserving the
+  target directory itself.
 
-  Always verifies that the canonical target path is a strict child of the
-  system temporary directory (`tempfile.gettempdir()`).
+  The allowed root directory is resolved from:
+  1. `base_tmp_dir` constructor argument, or
+  2. `MEX_PUPPET_TMP_DIR` environment variable (e.g. `/app/files/tmp`), or
+  3. `<system_tmp_dir>/mex-puppet` (strict child of `tempfile.gettempdir()`).
+
+  Any explicit `target_dir` must resolve to `base_tmp_dir` itself or a child
+  directory within it.
   """
 
   DEFAULT_SUBDIR = "mex-puppet"
 
-  def __init__(self, logger=None, system_tmp_dir: str | None = None) -> None:
+  def __init__(
+    self,
+    logger=None,
+    system_tmp_dir: str | None = None,
+    base_tmp_dir: str | None = None,
+  ) -> None:
     self.logger = logger
-    raw_tmp = system_tmp_dir if system_tmp_dir is not None else tempfile.gettempdir()
-    self.system_tmp_dir = os.path.realpath(os.path.abspath(raw_tmp))
+    raw_sys_tmp = system_tmp_dir if system_tmp_dir is not None else tempfile.gettempdir()
+    self.system_tmp_dir = os.path.realpath(os.path.abspath(raw_sys_tmp))
+    self._explicit_base_tmp_dir = base_tmp_dir
 
   def _log_info(self, message: str) -> None:
     if self.logger is not None:
       self.logger.info(message)
 
   def resolve_default_dir(self) -> str:
-    env_dir = os.environ.get("MEX_PUPPET_TMP_DIR", "").strip()
-    if env_dir:
-      return env_dir
-    return os.path.join(self.system_tmp_dir, self.DEFAULT_SUBDIR)
+    if self._explicit_base_tmp_dir is not None and self._explicit_base_tmp_dir.strip():
+      raw_base = self._explicit_base_tmp_dir.strip()
+    else:
+      env_dir = os.environ.get("MEX_PUPPET_TMP_DIR", "").strip()
+      if env_dir:
+        raw_base = env_dir
+      else:
+        raw_base = os.path.join(self.system_tmp_dir, self.DEFAULT_SUBDIR)
+
+    if "\x00" in raw_base:
+      raise ValueError("Temporary base directory must not contain null bytes.")
+
+    resolved = os.path.realpath(os.path.abspath(raw_base))
+    if resolved == os.path.dirname(resolved):
+      raise ValueError(f"Refusing to use filesystem root '{resolved}' as tmp directory.")
+    return resolved
 
   def validate_target_dir(self, target_dir: str | None = None) -> str:
     """
-    Validates that `target_dir` (or the default `/tmp/mex-puppet` dir when None)
-    resolves to a strict child directory of `self.system_tmp_dir`.
+    Validates that `target_dir` (or the default tmp dir when None) resolves to
+    the configured tmp root or a child directory inside it.
     Raises `ValueError` otherwise.
     """
-    raw = self.resolve_default_dir() if target_dir is None else target_dir
-    if not isinstance(raw, str) or not raw.strip():
-      raise ValueError("target_dir must be a non-empty path.")
+    base_dir = self.resolve_default_dir()
 
-    cleaned = raw.strip()
-    if "\x00" in cleaned:
-      raise ValueError("target_dir must not contain null bytes.")
+    # When falling back to system_tmp_dir/mex-puppet (no explicit override),
+    # keep enforcing that base_dir is a strict child of system_tmp_dir.
+    if not self._explicit_base_tmp_dir and not os.environ.get("MEX_PUPPET_TMP_DIR", "").strip():
+      common_sys = os.path.commonpath([self.system_tmp_dir, base_dir])
+      if common_sys != self.system_tmp_dir or base_dir == self.system_tmp_dir:
+        raise ValueError(
+          f"Default tmp dir '{base_dir}' must be a strict child of system TMP_DIR '{self.system_tmp_dir}'."
+        )
 
-    candidate = (
-      cleaned if os.path.isabs(cleaned) else os.path.join(self.system_tmp_dir, cleaned)
-    )
-    target_real = os.path.realpath(os.path.abspath(candidate))
+    if target_dir is None:
+      target_real = base_dir
+    else:
+      if not isinstance(target_dir, str) or not target_dir.strip():
+        raise ValueError("target_dir must be a non-empty path.")
+      cleaned = target_dir.strip()
+      if "\x00" in cleaned:
+        raise ValueError("target_dir must not contain null bytes.")
+      candidate = cleaned if os.path.isabs(cleaned) else os.path.join(base_dir, cleaned)
+      target_real = os.path.realpath(os.path.abspath(candidate))
 
-    try:
-      common = os.path.commonpath([self.system_tmp_dir, target_real])
-    except ValueError as exc:
-      raise ValueError(
-        f"target_dir '{raw}' must be a child of system TMP_DIR '{self.system_tmp_dir}'."
-      ) from exc
+      try:
+        common = os.path.commonpath([base_dir, target_real])
+      except ValueError as exc:
+        raise ValueError(
+          f"target_dir '{target_dir}' must be within tmp directory '{base_dir}'."
+        ) from exc
 
-    if common != self.system_tmp_dir or target_real == self.system_tmp_dir:
-      raise ValueError(
-        f"target_dir '{raw}' (resolved to '{target_real}') must be a strict "
-        f"child directory of system TMP_DIR '{self.system_tmp_dir}'."
-      )
+      if common != base_dir:
+        raise ValueError(
+          f"target_dir '{target_dir}' (resolved to '{target_real}') must be within "
+          f"tmp directory '{base_dir}'."
+        )
 
     if os.path.exists(target_real) and not os.path.isdir(target_real):
       raise ValueError(f"target_dir points to an existing file: '{target_real}'.")
@@ -88,8 +120,8 @@ class TmpDirCleaner:
   def clean_tmp_dir(self, target_dir: str | None = None) -> dict[str, Any]:
     """
     Removes all child files, symlinks, and subdirectories inside `target_dir`
-    (defaulting to `/tmp/mex-puppet`) while preserving the directory itself.
-    Raises `ValueError` if `target_dir` is not a strict child of system TMP_DIR.
+    (defaulting to `MEX_PUPPET_TMP_DIR` or `/tmp/mex-puppet`) while preserving
+    the directory itself.
     """
     resolved_dir = self.validate_target_dir(target_dir)
 

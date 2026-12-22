@@ -34,9 +34,8 @@ WORKDIR /app
 # 3. Create a non-root user (UID 1000) and set up the application directory
 RUN groupadd -g 1000 appgroup && \
     useradd -u 1000 -g appgroup -m -s /bin/bash appuser
-RUN mkdir -p /app/downloaded /tmp/mex-puppet && \
-    ln -s /tmp/mex-puppet /app/downloaded/tmp && \
-    chown -R appuser:appgroup /app /tmp/mex-puppet
+RUN mkdir -p /app/files/downloads /app/files/tmp && \
+    chown -R appuser:appgroup /app
 RUN mkdir -p /home/appuser/.fluxbox && \
     echo "[begin] (Fluxbox Menu)\n\
   [exec] (Firefox Browser) {firefox}\n\
@@ -54,7 +53,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY docker/mex-puppet/supervisord.conf .
 COPY mex-puppet/src/ ./src
 
-ENV DOWNLOAD_DIR=/app/downloaded
+ENV DOWNLOAD_DIR=/app/files/downloads
+ENV MEX_PUPPET_TMP_DIR=/app/files/tmp
 
 EXPOSE 6081 8000
 

@@ -12,7 +12,7 @@ WORKDIR /app
 # Create non-root user matching mex-puppet (UID/GID 1000) for shared volume permissions
 RUN groupadd -g 1000 appgroup && \
     useradd -u 1000 -g appgroup -m -s /bin/bash appuser && \
-    mkdir -p /app/downloaded /app/src /app/sql && \
+    mkdir -p /app/files/downloads /app/src /app/sql && \
     chown -R appuser:appgroup /app
 
 USER appuser
@@ -29,7 +29,7 @@ RUN python3 -c "import duckdb; con = duckdb.connect(':memory:'); con.execute('IN
 COPY csv-db/src/ ./src
 COPY csv-db/sql/ ./sql
 
-ENV DOWNLOAD_DIR=/app/downloaded
+ENV DOWNLOAD_DIR=/app/files/downloads
 ENV SQL_SCRIPT_DIR=/app/sql
 ENV DATABASE_PATH=:memory:
 ENV REFRESH_INTERVAL_SEC=30

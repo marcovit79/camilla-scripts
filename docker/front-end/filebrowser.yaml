@@ -1,0 +1,22 @@
+http:
+  port: 8081
+  baseURL: "/files/"
+  trustProxyHeaders: true
+  trustedProxies:
+    - "127.0.0.1/32"
+    - "::1/128"
+server:
+  logging:
+    - levels: "info|error|warning"
+  sources:
+    - name: "Downloads"
+      path: "/app/files/downloads"
+    - name: "Tmp"
+      path: "/app/files/tmp"
+auth:
+  methods:
+    noauth: true
+    password:
+      enabled: false
+    passkey:
+      enabled: false

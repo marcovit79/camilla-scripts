@@ -810,18 +810,229 @@ input[type="date"] {
   50% { opacity: 0.25; }
 }
 
-.novnc-frame-wrap {
+.novnc-frame-wrap,
+.files-frame-wrap {
   flex: 1 1 auto;
   min-height: 0;
   background: var(--crust);
 }
 
-.novnc-frame {
+.novnc-frame,
+.files-frame {
   display: block;
   width: 100%;
   height: 100%;
   border: none;
   background: var(--crust);
+}
+
+/* Command Script Panel (CodeMirror 6) */
+.script-toolbar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.script-help-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 10px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--surface);
+  font-size: 0.77rem;
+}
+
+.script-help-idle {
+  color: var(--subtext);
+}
+
+.script-help-unknown {
+  color: var(--yellow);
+}
+
+.script-help-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.script-help-cat {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--subtext);
+}
+
+.script-help-desc {
+  color: var(--subtext);
+}
+
+.script-help-params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.script-param-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--bg);
+  border: 1px solid var(--overlay);
+  color: var(--subtext);
+  font-size: 0.73rem;
+}
+
+.script-param-chip code {
+  padding: 0;
+  background: transparent;
+  color: var(--yellow);
+  font-size: 0.74rem;
+}
+
+.script-param-chip.is-used {
+  border-color: rgba(166, 227, 161, 0.45);
+}
+
+.script-param-chip.is-active {
+  border-color: var(--mauve);
+  background: rgba(203, 166, 247, 0.14);
+  color: var(--text);
+}
+
+.script-help-active-param {
+  color: var(--text);
+  font-size: 0.75rem;
+}
+
+.script-editor-host {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--crust);
+}
+
+.script-errors-panel {
+  flex: 0 0 auto;
+  max-height: 140px;
+  overflow-y: auto;
+  background: rgba(243, 139, 168, 0.08);
+  border-top: 1px solid rgba(243, 139, 168, 0.35);
+  padding: 6px 8px;
+}
+
+.script-errors-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.script-error-jump {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  padding: 3px 6px;
+  color: var(--red);
+  font-size: 0.77rem;
+  cursor: pointer;
+}
+
+.script-error-jump:hover {
+  background: rgba(243, 139, 168, 0.14);
+}
+
+.script-error-loc {
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.script-footer-bar {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  background: var(--mantle);
+  border-top: 1px solid var(--surface);
+}
+
+.script-footer-bar kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--surface);
+  border: 1px solid var(--overlay);
+  color: var(--text);
+}
+
+.cm-help-popup {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cm-hover-card {
+  padding: 8px 10px;
+  max-width: 340px;
+  font-size: 0.77rem;
+  line-height: 1.45;
+}
+
+.cm-help-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cm-help-badge {
+  font-size: 0.67rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--subtext);
+}
+
+.cm-help-badge-adv {
+  background: rgba(249, 226, 175, 0.16);
+  color: var(--yellow);
+}
+
+.cm-help-desc {
+  color: var(--subtext);
+}
+
+.cm-help-params {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.74rem;
+  color: var(--subtext);
+}
+
+.cm-help-param-row code {
+  font-size: 0.73rem;
+}
+
+.cm-help-meta {
+  font-size: 0.73rem;
+  color: var(--subtext);
 }
 
 /* Watermark (Empty Workspace) */

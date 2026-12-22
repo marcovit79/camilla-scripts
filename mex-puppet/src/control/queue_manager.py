@@ -190,6 +190,40 @@ class CommandQueueManager:
     self._broadcast_queue_update(snap)
     return job_copy
 
+  def enqueue_many(
+    self,
+    commands: list[tuple[str, dict[str, Any] | None]],
+  ) -> list[QueuedJob]:
+    """
+    Validates and atomically enqueues multiple commands under a single lock,
+    broadcasting a single `queue_updated` event without modifying the event model.
+    """
+    if not commands:
+      return []
+
+    now = datetime.now(timezone.utc)
+    items: list[_QueueItem] = []
+    job_copies: list[QueuedJob] = []
+    for cmd_name, raw_params in commands:
+      command, validated_params = self._registry.validate(cmd_name, raw_params)
+      job = QueuedJob(
+        job_id=uuid.uuid4().hex[:12],
+        cmd=command.name,
+        params=validated_params.model_dump(mode="json"),
+        status=JobStatus.QUEUED,
+        created_at=now,
+      )
+      items.append(_QueueItem(job=job, command=command, validated_params=validated_params))
+      job_copies.append(job.model_copy(deep=True))
+
+    with self._cond:
+      self._pending.extend(items)
+      snap = self._snapshot_unlocked()
+      self._cond.notify()
+
+    self._broadcast_queue_update(snap)
+    return job_copies
+
   def get_job(self, job_id: str) -> QueuedJob | None:
     with self._lock:
       if self._current is not None and self._current.job.job_id == job_id:

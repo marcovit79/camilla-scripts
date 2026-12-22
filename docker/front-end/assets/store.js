@@ -168,6 +168,48 @@ export class ControlStore {
     }
   }
 
+  async validateScript(script) {
+    const res = await fetch("/api/script/validate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ script }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.detail || `HTTP ${res.status}`);
+    }
+    return {
+      valid: Boolean(data.valid),
+      command_count: data.command_count ?? 0,
+      resolved_variables: data.resolved_variables || {},
+      errors: Array.isArray(data.errors) ? data.errors : [],
+    };
+  }
+
+  async enqueueScript(script) {
+    const res = await fetch("/api/script/enqueue", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ script }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 422) {
+      return {
+        ok: false,
+        enqueued_count: 0,
+        errors: Array.isArray(data.errors) ? data.errors : [],
+      };
+    }
+    if (!res.ok) {
+      throw new Error(data.detail || `HTTP ${res.status}`);
+    }
+    return {
+      ok: true,
+      enqueued_count: data.enqueued_count ?? 0,
+      errors: [],
+    };
+  }
+
   clearLogs() {
     this.logs = [];
     this._emit("logs_reset", this.logs);

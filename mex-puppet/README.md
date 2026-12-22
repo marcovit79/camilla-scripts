@@ -64,11 +64,11 @@ mex-puppet/
 ### 1. Application Entry Point & Control Plane (`main.py`, `control/`, `MexalPupet.py`)
 
 - **`main.py`**:
-  Reads `DOWNLOAD_DIR` (defaults to `/app/downloaded` in `docker/mex-puppet/Dockerfile`), waits for the X11 display `:0` socket, eagerly launches `MexalPuppet(logger, base_download_dir, startup_date, raise_on_error=True)`, starts the single-worker `CommandQueueManager`, and serves FastAPI + Uvicorn on `0.0.0.0:8000` (internal Docker network only, proxied by `front-end` Nginx):
-  - **WebSocket (`/ws`)**: Sends an initial state/queue/log snapshot on connect, accepts JSON `command` frames (validated and queued in FIFO order — including utility/flow-control commands `send_telegram_message` with `{"message": "<text>"}`, never-failing `clear_queue_on_error` with `{"count": <int>}`, and `clear_tmp_dir` to empty `/tmp/mex-puppet`), and broadcasts live `log`, `job_event`, `queue_updated`, and `state_updated` events.
+  Reads `DOWNLOAD_DIR` (defaults to `/app/files/downloads` in `docker/mex-puppet/Dockerfile`), waits for the X11 display `:0` socket, eagerly launches `MexalPuppet(logger, base_download_dir, startup_date, raise_on_error=True)`, starts the single-worker `CommandQueueManager`, and serves FastAPI + Uvicorn on `0.0.0.0:8000` (internal Docker network only, proxied by `front-end` Nginx):
+  - **WebSocket (`/ws`)**: Sends an initial state/queue/log snapshot on connect, accepts JSON `command` frames (validated and queued in FIFO order — including utility/flow-control commands `send_telegram_message` with `{"message": "<text>"}`, never-failing `clear_queue_on_error` with `{"count": <int>}`, and `clear_tmp_dir` to empty `MEX_PUPPET_TMP_DIR` / `/app/files/tmp`), and broadcasts live `log`, `job_event`, `queue_updated`, and `state_updated` events.
   - **REST API (`/api/*`)**: Health, command catalog/metadata, and queue inspection/cancellation/clearing (`GET /api/health`, `GET /api/commands`, `GET /api/commands/{command_name}`, `GET /api/queue`, `GET /api/queue/{job_id}`, `DELETE /api/queue/{job_id}`, `DELETE /api/queue`, `GET /api/logs`). See [`Command-Categorization-README.md`](./Command-Categorization-README.md) for how to customize command categories and GUI annotations.
 - **`MexalPupet.py` (`MexalPuppet`)**:
-  Manages the Selenium `webdriver.Firefox` session (with a custom Windows Chrome User-Agent override and `browser.download.alwaysOpenPanel = False`) and coordinates all high-level workflows, writing timestamped outputs to `/app/downloaded`.
+  Manages the Selenium `webdriver.Firefox` session (with a custom Windows Chrome User-Agent override and `browser.download.alwaysOpenPanel = False`) and coordinates all high-level workflows, writing timestamped outputs to `/app/files/downloads`.
 
 ---
 
@@ -110,7 +110,7 @@ Encapsulates OpenCV image preprocessing and `pytesseract` DataFrame querying:
 
 #### `CanvasWrapper.py`
 Bridges Selenium `<canvas>` elements with `OcrWrapper`:
-- **`init_text_data()`**: Saves a canvas screenshot to `/tmp/mex-puppet/canvas_<random>.png`, runs `OcrWrapper`, and exports the OCR hierarchy DataFrame to `/tmp/mex-puppet/canvas_<random>.csv` (`;` separated).
+- **`init_text_data()`**: Saves a canvas screenshot to `/app/files/tmp/canvas_<random>.png` (configured via `MEX_PUPPET_TMP_DIR`), runs `OcrWrapper`, and exports the OCR hierarchy DataFrame to `/app/files/tmp/canvas_<random>.csv` (`;` separated).
 - **`wait_for_line(wait_time_sec, line_regex_pattern)`**: Polls the canvas every 5 seconds until a line matching the regex appears or the timeout expires.
 - **`highlight(areas)`**:
   1. Annotates the saved screenshot on disk using `draw_debug_rectangle()` (`utils/drawing_utils.py`).
@@ -129,7 +129,7 @@ Converts Passepartout Mexal `-INVARTM` RTF inventory files into structured CSVs:
 Handles browser file downloads inside `~/Downloads`:
 - `clean()`: Empties `~/Downloads` prior to triggering an export so new files can be unambiguously identified.
 - `wait_for_download(expected_files=1, timeout_sec=60, poll_interval=1.0)`: Polls until no `.part` temporary files remain and at least `expected_files` non-empty files exist.
-- `move_last_download(dest_path)` / `mv_download_by_name(download_name, dest_path)`: Moves completed files from `~/Downloads` into `/app/downloaded` with timestamped filenames.
+- `move_last_download(dest_path)` / `mv_download_by_name(download_name, dest_path)`: Moves completed files from `~/Downloads` into `/app/files/downloads` with timestamped filenames.
 
 ---
 

@@ -411,8 +411,8 @@ class ClearTmpDirParams(BaseModel):
   target_dir: str | None = Field(
     default=None,
     title="Target Directory",
-    description="Optional subdirectory inside /tmp/mex-puppet to clean (defaults to the entire /tmp/mex-puppet folder).",
-    json_schema_extra={"format": "path", "placeholder": "/tmp/mex-puppet/..."},
+    description="Optional subdirectory inside the temporary folder (/app/files/tmp) to clean (defaults to the entire tmp folder).",
+    json_schema_extra={"format": "path", "placeholder": "/app/files/tmp/..."},
   )
 
   @model_validator(mode="after")
@@ -953,7 +953,7 @@ class ClearQueueOnErrorCommand(Command):
 
 @command_meta(
   label="Clear Temporary Folder",
-  description="Delete files and subdirectories inside /tmp/mex-puppet (or a specified child folder).",
+  description="Delete files and subdirectories inside the temporary folder (/app/files/tmp or a specified child folder).",
   category=CommandCategory.UTILITY,
   order=20,
   ui_variant="secondary",

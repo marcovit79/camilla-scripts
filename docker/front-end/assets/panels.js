@@ -4,9 +4,17 @@ import {
   formatParams,
   formatTime,
 } from "./store.js";
+import {
+  applyScriptDiagnostics,
+  createCommandScriptEditor,
+  formatParamTypeTag,
+  getDateTemplateVars,
+  getInlineHelpContext,
+} from "./script-editor.js";
 
 const LOG_FILTERS_STORAGE_KEY = "mex_puppet_log_filters_v1";
 const SHOW_ADVANCED_STORAGE_KEY = "mex_puppet_show_advanced_cmds_v1";
+const SCRIPT_DRAFT_STORAGE_KEY = "mex_puppet_script_draft_v1";
 const ALL_LOG_LEVELS = ["debug", "info", "warn", "error", "fatal"];
 const MAX_RENDERED_LOGS = 600;
 const ALLOWED_UI_VARIANTS = new Set(["primary", "secondary", "success", "danger", "accent"]);
@@ -35,6 +43,18 @@ export const PANEL_DEFINITIONS = {
     component: "novnc",
     title: "noVNC",
     shortLabel: "noVNC",
+  },
+  script: {
+    id: "panel-script",
+    component: "script",
+    title: "Command Script",
+    shortLabel: "Script",
+  },
+  files: {
+    id: "panel-files",
+    component: "files",
+    title: "Files",
+    shortLabel: "Files",
   },
 };
 
@@ -1360,6 +1380,386 @@ export class NoVncPanel {
 }
 
 /**
+ * Panel 5: Command Script Editor (CodeMirror 6 with autocomplete, inline help,
+ * validation via POST /api/script/validate, and batch enqueue via POST /api/script/enqueue).
+ */
+export class ScriptPanel {
+  constructor(store) {
+    this._store = store;
+    this._unsubs = [];
+    this._view = null;
+    this._busy = false;
+    this._element = document.createElement("div");
+    this._element.className = "dv-panel-fill script-panel";
+  }
+
+  get element() {
+    return this._element;
+  }
+
+  _loadDraft() {
+    try {
+      return localStorage.getItem(SCRIPT_DRAFT_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+
+  _saveDraft(text) {
+    try {
+      localStorage.setItem(SCRIPT_DRAFT_STORAGE_KEY, text);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  init() {
+    const vars = getDateTemplateVars();
+    this._element.innerHTML = `
+      <div class="panel-toolbar script-toolbar">
+        <div class="script-toolbar-left">
+          <button class="btn btn-secondary btn-sm script-validate-btn" type="button" title="Validate script (Ctrl/Cmd+Enter)">Validate</button>
+          <button class="btn btn-primary btn-sm script-enqueue-btn" type="button" title="Validate and enqueue all commands (Ctrl/Cmd+Shift+Enter)">Enqueue</button>
+          <button class="btn btn-secondary btn-sm script-clear-btn" type="button" title="Clear editor content">Clear</button>
+        </div>
+        <div class="panel-toolbar-right">
+          <span class="script-status-badge pill pill-muted">Ready</span>
+        </div>
+      </div>
+      <div class="script-help-bar" aria-live="polite"></div>
+      <div class="script-editor-host"></div>
+      <div class="script-errors-panel hidden" role="status" aria-live="polite"></div>
+      <div class="script-footer-bar">
+        <span class="hint-text">
+          Variables: <code>\${YYYY}</code>=${vars.YYYY} &middot; <code>\${MM}</code>=${vars.MM} &middot; <code>\${DD}</code>=${vars.DD} &middot; <code>#</code> comments ignored &middot; <kbd>Ctrl+Space</kbd> autocomplete
+        </span>
+      </div>
+    `;
+
+    const root = this._element;
+    this._validateBtn = root.querySelector(".script-validate-btn");
+    this._enqueueBtn = root.querySelector(".script-enqueue-btn");
+    this._clearBtn = root.querySelector(".script-clear-btn");
+    this._statusBadge = root.querySelector(".script-status-badge");
+    this._helpBar = root.querySelector(".script-help-bar");
+    this._editorHost = root.querySelector(".script-editor-host");
+    this._errorsPanel = root.querySelector(".script-errors-panel");
+
+    this._view = createCommandScriptEditor({
+      parent: this._editorHost,
+      initialDoc: this._loadDraft(),
+      getCatalog: () => this._store.commandCatalog,
+      onDocChange: (text) => {
+        this._saveDraft(text);
+        if (this._view) {
+          applyScriptDiagnostics(this._view, []);
+        }
+        this._setStatus("Modified", "pill-muted");
+        this._renderErrors([]);
+      },
+      onCursorContextChange: (ctx) => this._renderInlineHelp(ctx),
+      onValidateShortcut: () => this._handleValidate(),
+      onEnqueueShortcut: () => this._handleEnqueue(),
+    });
+
+    this._validateBtn.addEventListener("click", () => this._handleValidate());
+    this._enqueueBtn.addEventListener("click", () => this._handleEnqueue());
+    this._clearBtn.addEventListener("click", () => {
+      if (!this._view) return;
+      this._view.dispatch({
+        changes: { from: 0, to: this._view.state.doc.length, insert: "" },
+      });
+      this._saveDraft("");
+      applyScriptDiagnostics(this._view, []);
+      this._renderErrors([]);
+      this._setStatus("Ready", "pill-muted");
+      this._view.focus();
+    });
+
+    const refreshHelp = () => {
+      if (!this._view) return;
+      this._renderInlineHelp(getInlineHelpContext(this._view, this._store.commandCatalog));
+    };
+
+    refreshHelp();
+    this._unsubs.push(this._store.subscribe("commands", refreshHelp));
+  }
+
+  _setBusy(busy) {
+    this._busy = busy;
+    this._validateBtn.disabled = busy;
+    this._enqueueBtn.disabled = busy;
+  }
+
+  _setStatus(text, cssClass) {
+    this._statusBadge.textContent = text;
+    this._statusBadge.className = `script-status-badge pill ${cssClass}`;
+  }
+
+  _getScriptText() {
+    return this._view ? this._view.state.doc.toString() : "";
+  }
+
+  async _handleValidate() {
+    if (this._busy || !this._view) return;
+    this._setBusy(true);
+    this._setStatus("Validating...", "pill-warn");
+    try {
+      const res = await this._store.validateScript(this._getScriptText());
+      applyScriptDiagnostics(this._view, res.errors);
+      this._renderErrors(res.errors);
+      if (res.valid) {
+        const label =
+          res.command_count === 0
+            ? "Valid (0 commands)"
+            : `Valid (${res.command_count} command${res.command_count === 1 ? "" : "s"})`;
+        this._setStatus(label, "pill-ok");
+        this._store.notify(`Script is valid: ${res.command_count} command(s).`);
+      } else {
+        this._setStatus(
+          `${res.errors.length} error${res.errors.length === 1 ? "" : "s"}`,
+          "pill-err"
+        );
+        this._store.notify(
+          `Script validation failed with ${res.errors.length} error(s).`,
+          true
+        );
+      }
+    } catch (err) {
+      this._setStatus("Error", "pill-err");
+      this._store.notify(`Validation request failed: ${err.message}`, true);
+    } finally {
+      this._setBusy(false);
+    }
+  }
+
+  async _handleEnqueue() {
+    if (this._busy || !this._view) return;
+    this._setBusy(true);
+    this._setStatus("Enqueueing...", "pill-warn");
+    try {
+      const res = await this._store.enqueueScript(this._getScriptText());
+      if (!res.ok) {
+        applyScriptDiagnostics(this._view, res.errors);
+        this._renderErrors(res.errors);
+        this._setStatus(
+          `${res.errors.length} error${res.errors.length === 1 ? "" : "s"}`,
+          "pill-err"
+        );
+        this._store.notify(
+          `Cannot enqueue script: ${res.errors.length} validation error(s).`,
+          true
+        );
+        return;
+      }
+
+      applyScriptDiagnostics(this._view, []);
+      this._renderErrors([]);
+      const count = res.enqueued_count;
+      if (count === 0) {
+        this._setStatus("0 commands", "pill-muted");
+        this._store.notify("Script contains no commands to enqueue.");
+      } else {
+        this._setStatus(`Enqueued ${count}`, "pill-ok");
+        this._store.notify(`Enqueued ${count} command(s) from script.`);
+      }
+    } catch (err) {
+      this._setStatus("Error", "pill-err");
+      this._store.notify(`Enqueue request failed: ${err.message}`, true);
+    } finally {
+      this._setBusy(false);
+    }
+  }
+
+  _renderErrors(errors) {
+    const list = Array.isArray(errors) ? errors : [];
+    this._errorsPanel.innerHTML = "";
+    if (!list.length) {
+      this._errorsPanel.classList.add("hidden");
+      return;
+    }
+    this._errorsPanel.classList.remove("hidden");
+
+    const ul = document.createElement("ul");
+    ul.className = "script-errors-list";
+    for (const err of list) {
+      const li = document.createElement("li");
+      li.className = "script-error-item";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "script-error-jump";
+      btn.innerHTML = `<span class="script-error-loc">Line ${err.line}</span><span class="script-error-msg"></span>`;
+      btn.querySelector(".script-error-msg").textContent = err.message;
+      btn.addEventListener("click", () => {
+        if (!this._view) return;
+        const doc = this._view.state.doc;
+        const lineNum = Math.max(1, Math.min(doc.lines, Number(err.line) || 1));
+        const lineInfo = doc.line(lineNum);
+        const colOffset = Math.max(0, (Number(err.column) || 1) - 1);
+        const pos = Math.min(lineInfo.from + colOffset, lineInfo.to);
+        this._view.dispatch({
+          selection: { anchor: pos },
+          scrollIntoView: true,
+        });
+        this._view.focus();
+      });
+      li.append(btn);
+      ul.append(li);
+    }
+    this._errorsPanel.append(ul);
+  }
+
+  _renderInlineHelp(ctx) {
+    this._helpBar.innerHTML = "";
+
+    if (!ctx || ctx.mode === "idle") {
+      const hint = document.createElement("div");
+      hint.className = "script-help-idle";
+      hint.innerHTML =
+        '<span>Syntax: <code>&lt;command_name&gt; param=value ...</code> — move cursor onto a command line for inline help.</span>';
+      this._helpBar.append(hint);
+      return;
+    }
+
+    if (ctx.mode === "unknown") {
+      const warn = document.createElement("div");
+      warn.className = "script-help-unknown";
+      const code = document.createElement("code");
+      code.textContent = ctx.commandName;
+      warn.append("Unknown command ", code, " — press Ctrl+Space to see available commands.");
+      this._helpBar.append(warn);
+      return;
+    }
+
+    const { command, category, activeParamName, usedParamNames } = ctx;
+    const head = document.createElement("div");
+    head.className = "script-help-head";
+
+    const cmdTitle = document.createElement("strong");
+    cmdTitle.textContent = command.label || command.name;
+    const cmdCode = document.createElement("code");
+    cmdCode.textContent = command.name;
+    head.append(cmdTitle, cmdCode);
+
+    if (category) {
+      const catTag = document.createElement("span");
+      catTag.className = "script-help-cat";
+      catTag.textContent = category.label;
+      head.append(catTag);
+    }
+
+    if (command.description) {
+      const desc = document.createElement("span");
+      desc.className = "script-help-desc";
+      desc.textContent = command.description;
+      head.append(desc);
+    }
+    this._helpBar.append(head);
+
+    const params = Array.isArray(command.params) ? command.params : [];
+    const paramsWrap = document.createElement("div");
+    paramsWrap.className = "script-help-params";
+    if (!params.length) {
+      const none = document.createElement("span");
+      none.className = "hint-text";
+      none.textContent = "No parameters";
+      paramsWrap.append(none);
+    } else {
+      for (const p of params) {
+        const chip = document.createElement("span");
+        const isActive = p.name === activeParamName;
+        const isUsed = usedParamNames && usedParamNames.has(p.name);
+        chip.className = `script-param-chip${isActive ? " is-active" : ""}${isUsed ? " is-used" : ""}`;
+        chip.title = p.description || "";
+        const nameEl = document.createElement("code");
+        nameEl.textContent = `${p.name}=`;
+        const metaEl = document.createElement("span");
+        metaEl.textContent = `${formatParamTypeTag(p)}${p.required ? " *" : ""}`;
+        chip.append(nameEl, metaEl);
+        paramsWrap.append(chip);
+      }
+    }
+    this._helpBar.append(paramsWrap);
+
+    if (activeParamName) {
+      const activeDef = params.find((p) => p.name === activeParamName);
+      if (activeDef && activeDef.description) {
+        const activeDesc = document.createElement("div");
+        activeDesc.className = "script-help-active-param";
+        const strong = document.createElement("strong");
+        strong.textContent = `${activeDef.name}: `;
+        activeDesc.append(strong, activeDef.description);
+        this._helpBar.append(activeDesc);
+      }
+    }
+  }
+
+  dispose() {
+    for (const unsub of this._unsubs) {
+      unsub();
+    }
+    this._unsubs = [];
+    if (this._view) {
+      this._view.destroy();
+      this._view = null;
+    }
+  }
+}
+
+/**
+ * Panel 6: Embedded FileBrowser Quantum (Downloads & Tmp sources served at /files/)
+ */
+export class FileBrowserPanel {
+  constructor(store) {
+    this._store = store;
+    this._element = document.createElement("div");
+    this._element.className = "dv-panel-fill files-panel";
+  }
+
+  get element() {
+    return this._element;
+  }
+
+  init() {
+    const baseSrc = "/files/";
+    this._element.innerHTML = `
+      <div class="panel-toolbar files-toolbar">
+        <span class="hint-text">FileBrowser Quantum &middot; Downloads &amp; Tmp</span>
+        <div class="panel-toolbar-right">
+          <button class="btn btn-secondary btn-sm files-reload-btn" type="button">Reload</button>
+          <a class="btn btn-secondary btn-sm" href="${baseSrc}" target="_blank" rel="noopener">Open Tab &#8599;</a>
+        </div>
+      </div>
+      <div class="files-frame-wrap">
+        <iframe
+          class="files-frame"
+          title="mex-puppet FileBrowser"
+          src="${baseSrc}"
+        ></iframe>
+      </div>
+    `;
+
+    const frame = this._element.querySelector(".files-frame");
+    const reloadBtn = this._element.querySelector(".files-reload-btn");
+    reloadBtn.addEventListener("click", () => {
+      try {
+        if (frame.contentWindow) {
+          frame.contentWindow.location.reload();
+          return;
+        }
+      } catch {
+        // fallback to reassigning src
+      }
+      frame.src = baseSrc;
+    });
+  }
+
+  dispose() {
+    // nothing to clean up
+  }
+}
+
+/**
  * Watermark shown when the workspace has no open panels.
  */
 export class WorkspaceWatermark {
@@ -1384,6 +1784,8 @@ export class WorkspaceWatermark {
           <button class="btn btn-secondary btn-sm" type="button" data-open-panel="queue">+ Queue &amp; Status</button>
           <button class="btn btn-secondary btn-sm" type="button" data-open-panel="logs">+ Live Logs</button>
           <button class="btn btn-secondary btn-sm" type="button" data-open-panel="novnc">+ noVNC</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-open-panel="script">+ Command Script</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-open-panel="files">+ Files</button>
         </div>
         <div class="watermark-footer">
           <button class="btn btn-primary btn-sm watermark-reset-btn" type="button">Restore Default Layout</button>

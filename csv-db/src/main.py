@@ -208,8 +208,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
   )
   parser.add_argument(
     "--csv-folder",
-    default=os.environ.get("DOWNLOAD_DIR", "/app/downloaded"),
-    help="Root directory containing Mexal CSV exports (default: DOWNLOAD_DIR or /app/downloaded).",
+    default=os.environ.get("DOWNLOAD_DIR", "/app/files/downloads"),
+    help="Root directory containing Mexal CSV exports (default: DOWNLOAD_DIR or /app/files/downloads).",
   )
   parser.add_argument(
     "--sql-script-folder",

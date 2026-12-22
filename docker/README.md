@@ -4,7 +4,7 @@ This directory contains the Docker build definitions, process manager configurat
 
 1. **`front-end` (`docker/front-end/`)** *(base service — always enabled)*: Nginx reverse proxy, landing dashboard, and WebDAV gateway on port `8080` (container port `6080`).
 2. **`mex-puppet` (`docker/mex-puppet/`)** *(base service — always enabled)*: Virtual X11 desktop, Firefox + Selenium + OCR environment, and noVNC/websockify server (`:6081` internal).
-3. **`csv-db` (`docker/csv-db/`)** *(`analytic` profile)*: Standalone DuckDB 1.5.6 service that recursively discovers exported `.csv` files in the shared `downloaded_files` volume, incrementally loads them into unified zone-map-sorted in-memory DuckDB tables (`<group>_all`), registers latest-snapshot views (`<group>`) and custom SQL scripts (`csv-db/sql/`), and exposes DuckDB UI and Dash.
+3. **`csv-db` (`docker/csv-db/`)** *(`analytic` profile)*: Standalone DuckDB 1.5.6 service that recursively discovers exported `.csv` files in the shared `mex_puppet_files` volume (`/app/files/downloads`), incrementally loads them into unified zone-map-sorted in-memory DuckDB tables (`<group>_all`), registers latest-snapshot views (`<group>`) and custom SQL scripts (`csv-db/sql/`), and exposes DuckDB UI and Dash.
 
 Enable or disable the `analytic` profile via `COMPOSE_PROFILES=analytic` (or `COMPOSE_PROFILES=` to disable) in `.env`, or pass `--profile analytic` with `docker compose`.
 
@@ -17,8 +17,8 @@ Enable or disable the `analytic` profile via `COMPOSE_PROFILES=analytic` (or `CO
 | **`front-end`** | `8080` | `6080` | `nginx` | `http://localhost:8080/` | Web Control Panel (`index.html`) |
 | **`front-end`** -> **`mex-puppet`** | `8080` | `6080` -> `mex-puppet:8000` | `nginx` -> `uvicorn` (`main.py`) | `http://localhost:8080/api/*`, `ws://localhost:8080/ws` | Health/queue REST API and WebSocket command/log channel |
 | **`front-end`** -> **`mex-puppet`** | `8080` | `6080` -> `mex-puppet:6081` -> `localhost:5900` | `nginx` -> `websockify` (`novnc`) -> `x11vnc` -> `Xvfb :0` | `http://localhost:8080/vnc.html` (HTTP + WebSocket) | Interactive **noVNC** remote desktop (`1920x1080x24` Fluxbox session) |
-| **`front-end`** | `8080` | `6080` | `nginx` (`http_dav_ext`) | `http://localhost:8080/webdav/` (`dav://localhost:8080/webdav/`) | **WebDAV & HTTP Autoindex** for exported files in `/app/downloaded/` |
-| **`front-end`** | `8080` | `6080` | `nginx` (`http_dav_ext`) | `http://localhost:8080/webdav/tmp/` | **WebDAV & HTTP Autoindex** for OCR debug screenshots & CSVs in `/tmp/mex-puppet/` |
+| **`front-end`** | `8080` | `6080` | `nginx` (`http_dav_ext`) | `http://localhost:8080/webdav/download/` (`dav://localhost:8080/webdav/download/`) | **WebDAV & HTTP Autoindex** for exported files in `/app/files/downloads/` |
+| **`front-end`** | `8080` | `6080` | `nginx` (`http_dav_ext`) | `http://localhost:8080/webdav/tmp/` | **WebDAV & HTTP Autoindex** for OCR debug screenshots & CSVs in `/app/files/tmp/` |
 | **`front-end`** -> **`csv-db`** | `8080` | `6080` -> `csv-db:4214` | `nginx` -> `TcpLoopbackProxy` -> DuckDB UI | `http://duckdb.localhost:8080/` | Reverse proxy to the `csv-db` **DuckDB UI** *(when `analytic` profile is enabled)* |
 | **`front-end`** -> **`csv-db`** | `8080` | `6080` -> `csv-db:4200` | `nginx` -> Dash (`gropaul/dash`) HTTP server | `http://dash.localhost:8080/` | Reverse proxy to the `csv-db` **Dash** visual SQL canvas & dashboards *(when `analytic` profile is enabled)* |
 
@@ -42,13 +42,11 @@ All external traffic enters `front-end` on container port `6080` (mapped to `127
    - Serves the Control Panel and static assets directly from `/app` (`/control.html` redirects `301` to `/`).
 2. **`/api/` and `/ws` — `mex-puppet` Control API & WebSocket Proxy**
    - Dynamically resolves `mex-puppet:8000` for health/queue REST endpoints (`/api/health`, `/api/queue*`, `/api/logs`) and upgrades `/ws` for bidirectional WebSocket command execution and live log streaming.
-2. **`/webdav/` — Exported Archives WebDAV Share**
-   - Aliased to `/app/downloaded/`.
+2. **`/webdav/download/` — Exported Archives WebDAV Share**
+   - Aliased to `/app/files/downloads/` (inside the shared `mex_puppet_files` volume; bare `/webdav` and `/webdav/` redirect `301` here).
    - Enabled features: `autoindex on` (browsable HTML directory listing), standard WebDAV methods (`PUT`, `DELETE`, `MKCOL`, `COPY`, `MOVE`), and extended WebDAV methods (`PROPFIND`, `OPTIONS`).
-   - Used by `build_and_run.sh` (`rclone copy --webdav-url="http://127.0.0.1:8080/webdav/"`) to continuously mirror exported `.csv` and `.rtf` files to `./downloads` on the host.
-   - Note: `/app/downloaded/tmp` is symlinked to `/tmp/mex-puppet` (backed by the shared `mex_puppet_tmp` volume), so syncing `/webdav/` also syncs the `tmp/` subfolder.
 3. **`/webdav/tmp/` — Temporary Screenshots & OCR Debug WebDAV Share**
-   - Aliased directly to `/tmp/mex-puppet/` (shared `mex_puppet_tmp` volume).
+   - Aliased directly to `/app/files/tmp/` (inside the shared `mex_puppet_files` volume).
    - Exposes all `<canvas>` screenshots (`canvas_*.png`, including red OpenCV debug bounding boxes) and Tesseract OCR DataFrame exports (`canvas_*.csv`).
 4. **`Host: duckdb.localhost` — DuckDB UI Reverse Proxy**
    - Dynamically resolves `csv-db:4214` via `/tmp/nginx_resolver.conf` and sets `Host: localhost:4213` / `Origin: http://localhost:4213` required by DuckDB's UI server.
@@ -85,7 +83,7 @@ When the container starts, `supervisord` launches five programs in priority orde
 - **`Dockerfile`**: Built on `python:3.14.8-slim`. Installs `tzdata` (for `ZoneInfo("Europe/Rome")`), runs as non-root `appuser` (UID `1000`, matching `front-end` and `mex-puppet`), installs `csv-db/requirements.txt` (`duckdb==1.5.6`), pre-installs the DuckDB `ui` and `dash` (`gropaul/dash`) extensions at build time, copies `csv-db/src/` and `csv-db/sql/`, and launches `python3 -u /app/src/main.py`.
 
 ### Behavior
-- Recursively scans `/app/downloaded` (`DOWNLOAD_DIR`) on startup and every `REFRESH_INTERVAL_SEC` seconds (default `30s`) whenever CSV or SQL files change.
+- Recursively scans `/app/files/downloads` (`DOWNLOAD_DIR`) on startup and every `REFRESH_INTERVAL_SEC` seconds (default `30s`) whenever CSV or SQL files change.
 - Incrementally loads exported CSVs into unified zone-map-sorted in-memory DuckDB tables (`<group>_all`, tracked via `_csv_loaded_files`), registers latest-snapshot views (`<group>`), and executes custom `.sql` scripts in `/app/sql` (`SQL_SCRIPT_DIR`) in alphabetical order.
 - Starts DuckDB's embedded UI server on `localhost:4213` (`DUCKDB_UI_INTERNAL_PORT`) and forwards `0.0.0.0:4214` (`DUCKDB_UI_PROXY_PORT`) internally to `localhost:4213` so `front-end`'s Nginx (`http://duckdb.localhost:8080/`) can connect without exposing any extra port on the host.
 - Starts the `gropaul/dash` HTTP server on `0.0.0.0:4200` (`DASH_HOST` / `DASH_PORT`) so `front-end`'s Nginx (`http://dash.localhost:8080/`) can proxy the Dash visual SQL workbench and dashboard UI.
@@ -97,8 +95,7 @@ When the container starts, `supervisord` launches five programs in priority orde
 
 | Volume / Mount | Container (`front-end`) | Container (`mex-puppet`) | Container (`csv-db`) | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
-| `downloaded_files` *(named volume)* | `/app/downloaded` (R/W) | `/app/downloaded` (R/W) | `/app/downloaded` (R/W) | Shared storage where `mex-puppet` writes exported `.csv`/`.rtf` files, `front-end` serves them over WebDAV, and `csv-db` loads them into in-memory DuckDB tables. |
-| `mex_puppet_tmp` *(named volume)* | `/tmp/mex-puppet` (R/W) | `/tmp/mex-puppet` (R/W) | — | Shared temporary storage for `<canvas>` PNG screenshots and OCR CSV debug files exposed over `/webdav/tmp/`. |
+| `mex_puppet_files` *(named volume)* | `/app/files` (R/W) | `/app/files` (R/W) | `/app/files` (R/W) | Shared storage containing `downloads/` (exported `.csv`/`.rtf`/`.xlsx`, served via `/webdav/download/` and loaded by `csv-db`) and `tmp/` (`<canvas>` PNG screenshots and OCR CSVs, served via `/webdav/tmp/`). |
 | `dash_data` *(named volume)* | — | — | `/home/appuser/.duckdb/extension_data/dash` (R/W) | Persistent storage for `gropaul/dash` saved canvases, queries, and dashboards (`dash.duckdb`). |
 | `./mex-puppet/src` *(bind mount)* | — | `/app/src` (R/W) | — | Live-mounts the Python automation and FastAPI control server source code. |
 | `./csv-db/src` *(bind mount)* | — | — | `/app/src` (RO) | Live-mounts the `csv-db` Python source code. |

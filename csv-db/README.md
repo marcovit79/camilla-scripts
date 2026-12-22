@@ -1,6 +1,6 @@
 # `csv-db` (DuckDB CSV View Service & UI)
 
-**`csv-db`** is a standalone Python service powered by **DuckDB** that recursively scans exported **Passepartout Mexal** `.csv` archives from the shared `downloaded_files` Docker volume, exposes them as queryable SQL views, executes custom `.sql` view scripts, and serves the interactive **DuckDB UI** in the browser.
+**`csv-db`** is a standalone Python service powered by **DuckDB** that recursively scans exported **Passepartout Mexal** `.csv` archives from the shared `mex_puppet_files` Docker volume (`/app/files/downloads`), exposes them as queryable SQL views, executes custom `.sql` view scripts, and serves the interactive **DuckDB UI** in the browser.
 
 > **Object-Oriented Design**: For the UML class diagram and detailed class/method reference, see **[`design.md`](./design.md)**.
 
@@ -148,7 +148,7 @@ All options can be configured via environment variables (used by [`docker-compos
 
 | Environment Variable | CLI Flag | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `DOWNLOAD_DIR` | `--csv-folder` | `/app/downloaded` | Directory scanned recursively for `.csv` exports (mounted from `downloaded_files`). |
+| `DOWNLOAD_DIR` | `--csv-folder` | `/app/files/downloads` | Directory scanned recursively for `.csv` exports (mounted from `mex_puppet_files`). |
 | `SQL_SCRIPT_DIR` | `--sql-script-folder` | `/app/sql` (`csv-db/sql`) | Directory containing `===`-delimited `.sql` scripts executed in alphabetical order. |
 | `DATABASE_PATH` | `--database-path` | `:memory:` | DuckDB database file path (or `:memory:` for in-memory materialized CSV tables and views). |
 | `REFRESH_INTERVAL_SEC` | `--refresh-interval` | `30` | Seconds between workspace change checks (`0` disables periodic polling). |

@@ -4,7 +4,7 @@
 
 Because the Mexal web client renders its application workspace inside HTML5 `<canvas>` elements rather than standard DOM nodes, traditional Selenium selectors cannot directly inspect or click internal UI controls after authentication. **mex-puppet** solves this by combining **Selenium WebDriver** with **OpenCV** and **Tesseract OCR** (configured for Italian) to capture canvas frames, reconstruct text hierarchies, overlay real-time SVG visual highlights, and calculate exact pixel coordinates for mouse and keyboard automation.
 
-Exported data files (inventory reports and CSV archives) are automatically exposed over **WebDAV**, optionally synced to the host filesystem via **rclone** (`WEBDAV_SYNC=true`, disabled by default), and loaded into in-memory tables and SQL views by the optional **`csv-db`** (**DuckDB**) analytics container with embedded **DuckDB UI** and **Dash** web interfaces.
+Exported data files (inventory reports and CSV archives) are automatically exposed through the built-in **FileBrowser Quantum** web UI and **WebDAV**, and loaded into in-memory tables and SQL views by the optional **`csv-db`** (**DuckDB**) analytics container with embedded **DuckDB UI** and **Dash** web interfaces.
 
 ---
 
@@ -24,9 +24,9 @@ Exported data files (inventory reports and CSV archives) are automatically expos
   - **Suppliers (`Fornitori`)**: Exports supplier chart-of-accounts records from *Export rubrica piano dei conti CSV*.
   - **Article Natures & Categories (`Nature Art.`, `Cat. Art.`)**: Exports and converts RTF lookup tables (`articles_natures_*.csv`, `articles_categories_*.csv`).
 - **Zero-Config DuckDB Analytics & UI (`csv-db`, `analytic` profile)**:
-  Recursively scans exported `.csv` files in the shared `downloaded_files` volume, incrementally loads them into unified zone-map-sorted in-memory DuckDB tables (`*_all` with pre-computed `file_name`, `row_number`, and filename metadata), and registers latest-snapshot alias views (`inventory`, `articles_1_anag`, `articles_5_prices`, `alias_articles`, `suppliers`, `articles_natures`, `articles_categories`) plus custom views from `csv-db/sql/*.sql` (such as `foglio_articoli` and `inventory_description_changes`), exposed via `front-end` at `http://duckdb.localhost:8080/` and `http://dash.localhost:8080/`.
-- **WebDAV File Sharing & Optional Host Sync**:
-  Exposes downloaded archives (`/webdav/`) and OCR debug artifacts (`/webdav/tmp/`) over HTTP/WebDAV, with optional background synchronization to `./downloads` on the host via `build_and_run.sh` when `WEBDAV_SYNC=true` is set in `.env` (disabled by default).
+  Recursively scans exported `.csv` files in the shared `mex_puppet_files` volume (`/app/files/downloads`), incrementally loads them into unified zone-map-sorted in-memory DuckDB tables (`*_all` with pre-computed `file_name`, `row_number`, and filename metadata), and registers latest-snapshot alias views (`inventory`, `articles_1_anag`, `articles_5_prices`, `alias_articles`, `suppliers`, `articles_natures`, `articles_categories`) plus custom views from `csv-db/sql/*.sql` (such as `foglio_articoli` and `inventory_description_changes`), exposed via `front-end` at `http://duckdb.localhost:8080/` and `http://dash.localhost:8080/`.
+- **FileBrowser Quantum & WebDAV File Access**:
+  Exposes downloaded archives (`/webdav/download/`) and OCR debug artifacts (`/webdav/tmp/`) over HTTP/WebDAV as well as via the embedded **FileBrowser Quantum** web file manager (`/files/` and the **Files** Control Panel tab).
 
 ---
 
@@ -45,10 +45,8 @@ Exported data files (inventory reports and CSV archives) are automatically expos
 camilla-scripts/
 ├── README.md                                     # Main project documentation
 ├── docker-compose.yml                            # Multi-container definition (front-end + mex-puppet + optional csv-db)
-├── build_and_run.sh                              # Build, launch, and optional background rclone WebDAV sync script
+├── build_and_run.sh                              # Build and launch convenience script for Compose services
 ├── env.template                                  # Environment variables template (copy to .env)
-├── downloads/                                    # Host folder synced from container WebDAV (/webdav/) when WEBDAV_SYNC=true
-│   └── tmp/                                      # Synced temporary canvas PNG screenshots and OCR CSVs
 ├── docker/
 │   ├── README.md                                 # Documentation of Docker images and exposed services
 │   ├── front-end/
@@ -104,8 +102,6 @@ camilla-scripts/
 flowchart LR
     subgraph Host["Host Machine"]
         Browser["Web Browser<br/>http://localhost:8080<br/>http://duckdb.localhost:8080<br/>http://dash.localhost:8080"]
-        Rclone["build_and_run.sh<br/>(optional rclone WebDAV sync)"]
-        HostDownloads["./downloads/"]
     end
 
     subgraph Docker["Docker / Podman Compose Network (Internal Only)"]
@@ -118,8 +114,7 @@ flowchart LR
             App["mex-puppet (main.py :8000)<br/>FastAPI WS/REST + FIFO Queue + Selenium/OCR"]
         end
 
-        SharedVol[("downloaded_files<br/>Shared Volume<br/>(/app/downloaded)")]
-        TmpVol[("mex_puppet_tmp<br/>Shared Volume<br/>(/tmp/mex-puppet)")]
+        SharedVol[("mex_puppet_files<br/>Shared Volume (/app/files)<br/>downloads/ &amp; tmp/")]
 
         subgraph CsvDb["csv-db Container (profile: analytic, Internal :4200, :4214)"]
             DuckDbDaemon["csv-db (main.py)<br/>Auto CSV/SQL View Refresh"]
@@ -131,15 +126,11 @@ flowchart LR
     Browser -->|Port 8080| Nginx
     Nginx -->|Proxy /api & /ws -> mex-puppet:8000| App
     Nginx -->|Proxy mex-puppet:6081| NoVNC
-    Nginx -->|WebDAV /webdav/| SharedVol
-    Nginx -->|WebDAV /webdav/tmp/| TmpVol
+    Nginx -->|WebDAV /webdav/download/ & /webdav/tmp/| SharedVol
     Nginx -->|duckdb.localhost -> csv-db:4214| DuckDbUI
     Nginx -->|dash.localhost -> csv-db:4200| DashUI
     App -->|Runs Firefox on DISPLAY :0| NoVNC
-    App -->|Saves CSV / RTF| SharedVol
-    App -->|Saves Debug PNG / CSV| TmpVol
-    Rclone -.->|Polls /webdav/ every 5s<br/>when WEBDAV_SYNC=true| Nginx
-    Rclone --> HostDownloads
+    App -->|Saves CSV / RTF & Debug PNG / CSV| SharedVol
     SharedVol -->|Mounted R/W| CsvDb
     DuckDbDaemon -->|Registers Lazy Views| DuckDbUI
     DuckDbDaemon -->|Registers Lazy Views| DashUI
@@ -150,8 +141,7 @@ flowchart LR
 ## Prerequisites
 
 - **Docker** (with `docker compose`) or **Podman** (with `podman-compose`).
-- **rclone** *(optional, only required when `WEBDAV_SYNC=true` is enabled in `.env` so `build_and_run.sh` can mirror exported files from WebDAV to `./downloads` on the host)*.
-- A modern web browser to access the **noVNC** remote desktop, **WebDAV** interface, and **DuckDB UI**.
+- A modern web browser to access the **Control Panel**, **noVNC**, **FileBrowser**, **WebDAV**, and **DuckDB UI**.
 
 ---
 
@@ -165,33 +155,29 @@ Before starting the stack, copy [`env.template`](./env.template) to `.env` in th
 # Enable the optional DuckDB analytics container (csv-db).
 # Leave empty (COMPOSE_PROFILES=) or comment out to disable it and run only front-end and mex-puppet.
 COMPOSE_PROFILES=analytic
-
-# Enable optional background rclone WebDAV-to-host sync in build_and_run.sh (disabled by default).
-#WEBDAV_SYNC=true
 ```
 
 - **Compose Profiles (`COMPOSE_PROFILES`)**: `front-end` and `mex-puppet` are base services and always start. `csv-db` belongs to the `analytic` profile:
   - Set `COMPOSE_PROFILES=analytic` to run `front-end`, `mex-puppet`, and `csv-db`.
   - Set `COMPOSE_PROFILES=` (or comment it out) to run only `front-end` and `mex-puppet`.
   - With Docker Compose, you can also override `.env` per command via `docker compose --profile analytic up --build`.
-- **WebDAV Host Sync (`WEBDAV_SYNC`)**: Background `rclone` mirroring of `/webdav/` to `./downloads` in `build_and_run.sh` is **disabled by default**. Set `WEBDAV_SYNC=true` in `.env` (requires `rclone` installed on the host) to enable it.
 - **Security**: `.env` is listed in `.gitignore` so your credentials and secrets are never committed to version control.
 
 ### 2. Build and Start the Stack
 
-#### Option A: Using `build_and_run.sh` (Compose + Optional Host Sync)
-The repository includes a convenience script that builds and brings up the enabled services via `$COMPOSE_CMD` (default `docker compose`, overridable via `COMPOSE_CMD` in `.env`). If `WEBDAV_SYNC=true` is set in `.env`, it also starts a background `rclone` loop syncing `http://127.0.0.1:8080/webdav/` to `./downloads` every 5 seconds:
+#### Option A: Using `build_and_run.sh`
+The repository includes a convenience script that builds and brings up the enabled services via `$COMPOSE_CMD` (default `docker compose`, overridable via `COMPOSE_CMD` in `.env`):
 
 ```bash
 chmod +x build_and_run.sh
 
-# Run in foreground (Ctrl+C stops containers and rclone sync):
+# Run in foreground (Ctrl+C stops containers):
 ./build_and_run.sh
 
-# Build and start containers (and rclone sync if enabled) in the background:
+# Build and start containers in the background:
 ./build_and_run.sh --detach
 
-# Stop running containers (if present) and any background rclone sync:
+# Stop running containers (if present):
 ./build_and_run.sh --stop
 ```
 
@@ -205,7 +191,7 @@ docker compose --profile analytic up --build
 ```
 
 - **Host Port Isolation**: Only `front-end` publishes a port to the host (`127.0.0.1:8080 -> 6080`). Both `mex-puppet` (`6081`, `8000`) and `csv-db` (`4200`, `4214`) are reachable exclusively inside the Compose internal network.
-- **Shared Volumes**: Exported files written to `/app/downloaded` are persisted in `downloaded_files` (shared across `front-end`, `mex-puppet`, and `csv-db`), and debug screenshots/CSVs in `/tmp/mex-puppet` are shared between `mex-puppet` and `front-end` via `mex_puppet_tmp`.
+- **Shared Volume**: Exported files (`/app/files/downloads`) and temporary OCR debug screenshots/CSVs (`/app/files/tmp`) are persisted together in the single `mex_puppet_files` named volume mounted at `/app/files` across `front-end`, `mex-puppet`, and `csv-db`.
 
 ---
 
@@ -219,7 +205,7 @@ Once the containers are running, all host traffic enters through `front-end` on 
 | **WebSocket Command Channel** | `ws://localhost:8080/ws` | Bidirectional JSON command submission + live log & queue event stream |
 | **Health & Queue REST API** | `http://localhost:8080/api/health`, `/api/queue` | `GET /api/health`, `GET /api/queue`, `GET /api/queue/{id}`, `DELETE /api/queue/{id}`, `DELETE /api/queue`, `GET /api/logs` |
 | **noVNC Remote Desktop** | `http://localhost:8080/vnc.html?autoconnect=true` | Interactive browser view of the Fluxbox X11 desktop (`1920x1080`) |
-| **WebDAV — Downloaded Files** | `http://localhost:8080/webdav/` | Browse/download exported `.csv` and `.rtf` files (`dav://localhost:8080/webdav/`) |
+| **WebDAV — Downloaded Files** | `http://localhost:8080/webdav/download/` | Browse/download exported `.csv` and `.rtf` files (`dav://localhost:8080/webdav/download/`) |
 | **WebDAV — Temp & OCR Debug** | `http://localhost:8080/webdav/tmp/` | Inspect captured `<canvas>` `.png` screenshots and `.csv` OCR hierarchies |
 | **DuckDB UI (via `front-end`)** | `http://duckdb.localhost:8080/` | Interactive DuckDB SQL UI proxied through `front-end` *(requires `analytic` profile)* |
 | **Dash Workbench (via `front-end`)** | `http://dash.localhost:8080/` | Interactive `gropaul/dash` visual SQL canvas & dashboards proxied through `front-end` *(requires `analytic` profile)* |
@@ -245,7 +231,7 @@ Once the containers are running, all host traffic enters through `front-end` on 
 
 ### 5. Query Exported Data with DuckDB (`csv-db`)
 
-When the `analytic` profile is enabled, `csv-db` scans `/app/downloaded` on startup and every 30 seconds thereafter, automatically refreshing all DuckDB views whenever CSV or SQL files change. Open **`http://duckdb.localhost:8080/`** (DuckDB UI) or **`http://dash.localhost:8080/`** (Dash visual workbench & dashboards) to run SQL queries interactively:
+When the `analytic` profile is enabled, `csv-db` scans `/app/files/downloads` on startup and every 30 seconds thereafter, automatically refreshing all DuckDB views whenever CSV or SQL files change. Open **`http://duckdb.localhost:8080/`** (DuckDB UI) or **`http://dash.localhost:8080/`** (Dash visual workbench & dashboards) to run SQL queries interactively:
 
 ```sql
 SHOW TABLES;

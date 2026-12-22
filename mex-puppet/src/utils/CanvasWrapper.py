@@ -25,10 +25,23 @@ class CanvasWrapper:
     self._last_screenshot = None
     self._last_ocr = None
 
+  @staticmethod
+  def _resolve_tmp_dir():
+    env_dir = os.environ.get("MEX_PUPPET_TMP_DIR", "").strip()
+    tmp_dir = env_dir if env_dir else os.path.join(tempfile.gettempdir(), "mex-puppet")
+    os.makedirs(tmp_dir, exist_ok=True)
+    return tmp_dir
+
   def __get_screenshot( self ):
     try:
-      temp = tempfile.NamedTemporaryFile( prefix="mex-puppet/canvas_", suffix=".png", \
-                                    delete = not self.keep, delete_on_close = not self.keep)
+      tmp_dir = self._resolve_tmp_dir()
+      temp = tempfile.NamedTemporaryFile(
+        dir=tmp_dir,
+        prefix="canvas_",
+        suffix=".png",
+        delete=not self.keep,
+        delete_on_close=not self.keep,
+      )
       filename = temp.name
 
       canvas = self.wait.until(EC.element_to_be_clickable(self.locator))

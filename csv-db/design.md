@@ -1,6 +1,6 @@
 # `csv-db` — Object-Oriented Design
 
-This document describes the object-oriented design of the standalone **`csv-db`** Python service. Running in its own container with the shared `downloaded_files` volume mounted at `/app/downloaded`, `csv-db` recursively discovers semicolon-delimited Mexal `.csv` exports, incrementally loads them into unified zone-map-sorted DuckDB group tables (`<group>_all`, tracked via `_csv_loaded_files`), registers latest-snapshot views (`<group>`) and custom SQL views from `csv-db/sql/`, and exposes the embedded **DuckDB UI** and **Dash** HTTP servers.
+This document describes the object-oriented design of the standalone **`csv-db`** Python service. Running in its own container with the shared `mex_puppet_files` volume mounted at `/app/files` (`DOWNLOAD_DIR=/app/files/downloads`), `csv-db` recursively discovers semicolon-delimited Mexal `.csv` exports, incrementally loads them into unified zone-map-sorted DuckDB group tables (`<group>_all`, tracked via `_csv_loaded_files`), registers latest-snapshot views (`<group>`) and custom SQL views from `csv-db/sql/`, and exposes the embedded **DuckDB UI** and **Dash** HTTP servers.
 
 ## Class Diagram
 
@@ -206,7 +206,7 @@ Orchestrates:
 
 | Environment Variable | CLI Flag | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `DOWNLOAD_DIR` | `--csv-folder` | `/app/downloaded` | Shared `downloaded_files` volume path scanned recursively for `.csv` files. |
+| `DOWNLOAD_DIR` | `--csv-folder` | `/app/files/downloads` | Shared `mex_puppet_files` volume downloads path scanned recursively for `.csv` files. |
 | `SQL_SCRIPT_DIR` | `--sql-script-folder` | `/app/sql` (`csv-db/sql`) | Directory containing custom `.sql` scripts executed after CSV view registration. |
 | `DATABASE_PATH` | `--database-path` | `:memory:` | DuckDB database path (`:memory:` or a `.duckdb` file path). |
 | `REFRESH_INTERVAL_SEC` | `--refresh-interval` | `30` | Polling interval (seconds) for detecting CSV/SQL changes (`0` disables polling). |
