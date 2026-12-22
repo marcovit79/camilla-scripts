@@ -28,7 +28,7 @@ class ExportFornitoriArchivePage:
     type_pos = self.canvas_wrapper.get_word_position_inside_line( r"^Tipo conto.*$", "conto" )
     type_pos['center']['x'] = type_pos['left'] + type_pos['width'] + 250
 
-    file_pos = self.canvas_wrapper.get_word_position_inside_line( r"^Nome file fisico P.ContiCliFor$", "fisico" )
+    file_pos = self.canvas_wrapper.get_word_position_inside_line( r"^Nome file fisico P.ContiCliFor.*$", "fisico" )
     file_pos['center']['x'] = file_pos['left'] + file_pos['width'] + 350
 
     close_pos = self.canvas_wrapper.get_close_button_position()
