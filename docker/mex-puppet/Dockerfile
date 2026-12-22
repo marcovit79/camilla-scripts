@@ -19,6 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xterm \
     tesseract-ocr \
     tesseract-ocr-ita \
+    tzdata \
     && rm -rf /var/lib/apt/lists/*
 
 # 2. Automatically download and install the latest Geckodriver
@@ -34,7 +35,7 @@ WORKDIR /app
 # 3. Create a non-root user (UID 1000) and set up the application directory
 RUN groupadd -g 1000 appgroup && \
     useradd -u 1000 -g appgroup -m -s /bin/bash appuser
-RUN mkdir -p /app/files/downloads /app/files/tmp /app/scripts && \
+RUN mkdir -p /app/files/downloads /app/files/tmp /app/files/scripts /app/scripts && \
     chown -R appuser:appgroup /app
 RUN mkdir -p /home/appuser/.fluxbox && \
     echo "[begin] (Fluxbox Menu)\n\
@@ -56,6 +57,9 @@ COPY --chown=appuser:appgroup mex-puppet/scripts/ ./scripts
 
 ENV DOWNLOAD_DIR=/app/files/downloads
 ENV MEX_PUPPET_TMP_DIR=/app/files/tmp
+ENV SCRIPTS_DIR=/app/files/scripts
+ENV BUNDLED_SCRIPTS_DIR=/app/scripts
+ENV TZ=Europe/Rome
 
 EXPOSE 6081 8000
 

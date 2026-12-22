@@ -1,0 +1,6 @@
+timezone: Europe/Rome
+schedules:
+- type: cron
+  cron-expr: '*/10 * * * *'
+  file: hello_telegram.cmds
+  active: true

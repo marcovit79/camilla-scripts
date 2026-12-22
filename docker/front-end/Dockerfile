@@ -22,7 +22,7 @@ WORKDIR /app
 # Match mex-puppet and csv-db UID/GID (1000) for shared volume permissions
 RUN groupadd -g 1000 appgroup && \
     useradd -u 1000 -g appgroup -m -s /bin/bash appuser && \
-    mkdir -p /app/files/downloads /app/files/tmp /app/filebrowser/data /app/filebrowser/tmp && \
+    mkdir -p /app/files/downloads /app/files/tmp /app/files/scripts /app/filebrowser/data /app/filebrowser/tmp && \
     chown -R appuser:appgroup /app
 
 USER appuser

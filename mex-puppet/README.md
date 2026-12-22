@@ -33,9 +33,15 @@ mex-puppet/
     ├── control/                              # Command Pattern registry, FIFO queue manager, log bridge & WebSocket hub
     │   ├── models.py                         # Pydantic schemas for jobs, queue snapshots, logs, and health
     │   ├── commands.py                       # Concrete Command wrappers around MexalPuppet methods
+    │   ├── script_parser.py                  # Multiline command script parser & validator
     │   ├── queue_manager.py                  # FIFO command queue with single worker thread & cancellation
     │   ├── log_bridge.py                     # Thread-safe WebSocketPrompter + log ring buffer
     │   └── ws_hub.py                         # WebSocket client manager & broadcaster
+    ├── cron/                                 # APScheduler service for /app/files/scripts/schedule.yaml & *.cmds files
+    │   ├── models.py                         # Pydantic schemas for schedule entries & REST payloads
+    │   ├── parser.py                         # Validates at/cron schedule items and builds APScheduler triggers
+    │   ├── repository.py                     # Thread-safe atomic YAML persistence & *.cmds file lookup
+    │   └── scheduler.py                      # BackgroundScheduler integration with ScriptParser & CommandQueueManager
     ├── test_highlight.py                     # Offline HTML5 <canvas> test harness for OCR & SVG highlighting
     ├── pages/                                # Page Object Models (DOM & Canvas)
     │   ├── LoginPage.py                      # DOM Page Object for https://passgo.cloud authentication
@@ -66,7 +72,7 @@ mex-puppet/
 - **`main.py`**:
   Reads `DOWNLOAD_DIR` (defaults to `/app/files/downloads` in `docker/mex-puppet/Dockerfile`), waits for the X11 display `:0` socket, eagerly launches `MexalPuppet(logger, base_download_dir, startup_date, raise_on_error=True)`, starts the single-worker `CommandQueueManager`, and serves FastAPI + Uvicorn on `0.0.0.0:8000` (internal Docker network only, proxied by `front-end` Nginx):
   - **WebSocket (`/ws`)**: Sends an initial state/queue/log snapshot on connect, accepts JSON `command` frames (validated and queued in FIFO order — including utility/flow-control commands `send_telegram_message` with `{"message": "<text>"}`, never-failing `clear_queue_on_error` with `{"count": <int>}`, and `clear_tmp_dir` to empty `MEX_PUPPET_TMP_DIR` / `/app/files/tmp`), and broadcasts live `log`, `job_event`, `queue_updated`, and `state_updated` events.
-  - **REST API (`/api/*`)**: Health, command catalog/metadata, and queue inspection/cancellation/clearing (`GET /api/health`, `GET /api/commands`, `GET /api/commands/{command_name}`, `GET /api/queue`, `GET /api/queue/{job_id}`, `DELETE /api/queue/{job_id}`, `DELETE /api/queue`, `GET /api/logs`). See [`Command-Categorization-README.md`](./Command-Categorization-README.md) for how to customize command categories and GUI annotations.
+  - **REST API (`/api/*`)**: Health, command catalog/metadata, script validation/enqueueing, schedule management (`GET/POST /api/schedules`, `PATCH/DELETE /api/schedules/{id}`, `POST /api/schedules/reload`), and queue inspection/cancellation/clearing (`GET /api/health`, `GET /api/commands`, `GET /api/commands/{command_name}`, `POST /api/script/validate`, `POST /api/script/enqueue`, `GET /api/queue`, `GET /api/queue/{job_id}`, `DELETE /api/queue/{job_id}`, `DELETE /api/queue`, `GET /api/logs`). See [`Command-Categorization-README.md`](./Command-Categorization-README.md) for how to customize command categories and GUI annotations.
 - **`MexalPupet.py` (`MexalPuppet`)**:
   Manages the Selenium `webdriver.Firefox` session (with a custom Windows Chrome User-Agent override and `browser.download.alwaysOpenPanel = False`) and coordinates all high-level workflows, writing timestamped outputs to `/app/files/downloads`.
 

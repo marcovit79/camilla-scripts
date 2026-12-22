@@ -6,7 +6,7 @@ case "$NS" in
   *:*) NS="[$NS]" ;;
 esac
 
-mkdir -p /app/files/downloads /app/files/tmp /app/filebrowser/data /app/filebrowser/tmp
+mkdir -p /app/files/downloads /app/files/tmp /app/files/scripts /app/filebrowser/data /app/filebrowser/tmp
 echo "resolver ${NS:-127.0.0.11} valid=10s ipv6=off;" > /tmp/nginx_resolver.conf
 
 (cd /app/filebrowser && exec /app/filebrowser/filebrowser -c /app/filebrowser/config.yaml >/tmp/filebrowser.log 2>&1) &

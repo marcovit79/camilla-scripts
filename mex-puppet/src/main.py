@@ -50,6 +50,19 @@ from control.queue_manager import (
 from control.reloader import is_develop_mode
 from control.script_parser import ScriptParseError, ScriptParser
 from control.ws_hub import WebSocketHub
+from cron import (
+  AddScheduleRequest,
+  CronSchedulerService,
+  DeleteScheduleResponse,
+  DuplicateScheduleError,
+  ScheduleEntry,
+  ScheduleNotFoundError,
+  ScheduleRepository,
+  SchedulesResponse,
+  ScheduleSyntaxError,
+  ScriptFileNotFoundError,
+  UpdateScheduleRequest,
+)
 from utils.Logger import Logger
 
 
@@ -90,6 +103,7 @@ def create_app(
   puppet_factory: Callable[[Logger], Any] | None = None,
   log_buffer_size: int = 500,
   history_size: int = 100,
+  scripts_dir: str | None = None,
 ) -> FastAPI:
   ws_hub = WebSocketHub()
   prompter = WebSocketPrompter(ws_hub=ws_hub, max_buffer=log_buffer_size)
@@ -120,11 +134,24 @@ def create_app(
     prompter.set_current_job_id_provider(lambda: queue_manager.current_job_id)
     queue_manager.start()
 
+    schedule_repo = ScheduleRepository(scripts_dir=scripts_dir)
+    if not dev_reload:
+      schedule_repo.seed_from_bundled_dir(logger=logger)
+    cron_scheduler = CronSchedulerService(
+      repository=schedule_repo,
+      script_parser=script_parser,
+      queue_manager=queue_manager,
+      logger=logger,
+    )
+    cron_scheduler.start()
+
     app.state.ws_hub = ws_hub
     app.state.prompter = prompter
     app.state.logger = logger
     app.state.registry = registry
     app.state.script_parser = script_parser
+    app.state.schedule_repo = schedule_repo
+    app.state.cron_scheduler = cron_scheduler
     app.state.puppet = puppet
     app.state.queue_manager = queue_manager
     app.state.started_monotonic = started_monotonic
@@ -136,6 +163,7 @@ def create_app(
       yield
     finally:
       logger.info("Shutting down mex-puppet control server ...")
+      cron_scheduler.stop()
       queue_manager.stop()
       close_fn = getattr(puppet, "close", None)
       if callable(close_fn):
@@ -267,6 +295,64 @@ def create_app(
       status_code=200,
       content=ok_payload.model_dump(mode="json"),
     )
+
+  @app.get("/api/schedules", response_model=SchedulesResponse)
+  def list_schedules() -> SchedulesResponse:
+    scheduler: CronSchedulerService = app.state.cron_scheduler
+    return scheduler.list_schedules()
+
+  @app.post("/api/schedules", status_code=201, response_model=ScheduleEntry)
+  def add_schedule(
+    payload: AddScheduleRequest,
+    validate_script: bool = Query(
+      default=True,
+      description="Validate the referenced '*.cmds' file with ScriptParser before saving.",
+    ),
+  ) -> ScheduleEntry:
+    scheduler: CronSchedulerService = app.state.cron_scheduler
+    try:
+      return scheduler.add_schedule(payload, validate_script=validate_script)
+    except ScriptFileNotFoundError as exc:
+      raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except DuplicateScheduleError as exc:
+      raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ScheduleSyntaxError as exc:
+      raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ScriptParseError as exc:
+      raise HTTPException(
+        status_code=422,
+        detail={
+          "message": f"Script '{payload.file}' failed validation.",
+          "errors": [err.model_dump(mode="json") for err in exc.errors],
+        },
+      ) from exc
+
+  @app.patch("/api/schedules/{schedule_id}", response_model=ScheduleEntry)
+  def update_schedule(
+    schedule_id: str,
+    payload: UpdateScheduleRequest,
+  ) -> ScheduleEntry:
+    scheduler: CronSchedulerService = app.state.cron_scheduler
+    try:
+      return scheduler.set_active(schedule_id, payload.active)
+    except ScheduleNotFoundError as exc:
+      raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ScheduleSyntaxError as exc:
+      raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+  @app.delete("/api/schedules/{schedule_id}", response_model=DeleteScheduleResponse)
+  def delete_schedule(schedule_id: str) -> DeleteScheduleResponse:
+    scheduler: CronSchedulerService = app.state.cron_scheduler
+    try:
+      deleted_id = scheduler.delete_schedule(schedule_id)
+      return DeleteScheduleResponse(deleted_id=deleted_id)
+    except ScheduleNotFoundError as exc:
+      raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+  @app.post("/api/schedules/reload", response_model=SchedulesResponse)
+  def reload_schedules() -> SchedulesResponse:
+    scheduler: CronSchedulerService = app.state.cron_scheduler
+    return scheduler.reload()
 
   @app.websocket("/ws")
   async def websocket_endpoint(ws: WebSocket) -> None:

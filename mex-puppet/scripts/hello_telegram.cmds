@@ -1,0 +1,2 @@
+# Send a scheduled Telegram greeting
+send_telegram_message message="Hello word!!"

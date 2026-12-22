@@ -13,6 +13,8 @@ server:
       path: "/app/files/downloads"
     - name: "Tmp"
       path: "/app/files/tmp"
+    - name: "Scripts"
+      path: "/app/files/scripts"
 auth:
   methods:
     noauth: true

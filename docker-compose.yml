@@ -25,6 +25,8 @@ services:
       - API_PORT=8000
       - DOWNLOAD_DIR=/app/files/downloads
       - MEX_PUPPET_TMP_DIR=/app/files/tmp
+      - SCRIPTS_DIR=/app/files/scripts
+      - TZ=Europe/Rome
     expose:
       - "6081"
       - "8000"

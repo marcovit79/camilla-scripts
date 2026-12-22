@@ -1,8 +1,12 @@
 services:
+  front-end:
+    volumes:
+      - ./mex-puppet/scripts:/app/files/scripts
+
   mex-puppet:
     volumes:
       - ./mex-puppet/src:/app/src
-      - ./mex-puppet/scripts:/app/scripts
+      - ./mex-puppet/scripts:/app/files/scripts
 
   csv-db:
     volumes:
