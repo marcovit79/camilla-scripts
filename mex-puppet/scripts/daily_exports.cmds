@@ -1,0 +1,37 @@
+reset_download_dir create=true
+
+send_telegram_message message="Daily export started for day ${YYYY}-${MM}-${DD}"
+
+reopen_browser
+open_login
+
+login
+clear_queue_on_error count=-1
+
+send_telegram_message message="Login done"
+
+# Do exports
+set_retry_attempts retry_attempts=5
+
+export_archivi_articoli
+clear_queue_on_error count=-1
+
+export_archivi_alias 
+clear_queue_on_error count=-1
+
+export_archivi_fornitori 
+clear_queue_on_error count=-1
+
+export_articles_categories
+clear_queue_on_error count=-1
+
+export_articles_nature 
+clear_queue_on_error count=-1
+
+send_telegram_message message="Base exports done ${YYYY}-${MM}-${DD}"
+send_reports
+
+
+# logout
+logout
+

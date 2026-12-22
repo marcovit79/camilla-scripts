@@ -7,9 +7,10 @@ import {
 import {
   applyScriptDiagnostics,
   createCommandScriptEditor,
-  formatParamTypeTag,
   getDateTemplateVars,
   getInlineHelpContext,
+  renderScriptErrors,
+  renderScriptInlineHelp,
 } from "./script-editor.js";
 import {
   createCsvTabulator,
@@ -68,6 +69,12 @@ export const PANEL_DEFINITIONS = {
     component: "csv",
     title: "CSV Viewer",
     shortLabel: "CSV",
+  },
+  scheduler: {
+    id: "panel-scheduler",
+    component: "scheduler",
+    title: "Scheduler",
+    shortLabel: "Scheduler",
   },
 };
 
@@ -1585,126 +1592,11 @@ export class ScriptPanel {
   }
 
   _renderErrors(errors) {
-    const list = Array.isArray(errors) ? errors : [];
-    this._errorsPanel.innerHTML = "";
-    if (!list.length) {
-      this._errorsPanel.classList.add("hidden");
-      return;
-    }
-    this._errorsPanel.classList.remove("hidden");
-
-    const ul = document.createElement("ul");
-    ul.className = "script-errors-list";
-    for (const err of list) {
-      const li = document.createElement("li");
-      li.className = "script-error-item";
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "script-error-jump";
-      btn.innerHTML = `<span class="script-error-loc">Line ${err.line}</span><span class="script-error-msg"></span>`;
-      btn.querySelector(".script-error-msg").textContent = err.message;
-      btn.addEventListener("click", () => {
-        if (!this._view) return;
-        const doc = this._view.state.doc;
-        const lineNum = Math.max(1, Math.min(doc.lines, Number(err.line) || 1));
-        const lineInfo = doc.line(lineNum);
-        const colOffset = Math.max(0, (Number(err.column) || 1) - 1);
-        const pos = Math.min(lineInfo.from + colOffset, lineInfo.to);
-        this._view.dispatch({
-          selection: { anchor: pos },
-          scrollIntoView: true,
-        });
-        this._view.focus();
-      });
-      li.append(btn);
-      ul.append(li);
-    }
-    this._errorsPanel.append(ul);
+    renderScriptErrors(this._errorsPanel, errors, this._view);
   }
 
   _renderInlineHelp(ctx) {
-    this._helpBar.innerHTML = "";
-
-    if (!ctx || ctx.mode === "idle") {
-      const hint = document.createElement("div");
-      hint.className = "script-help-idle";
-      hint.innerHTML =
-        '<span>Syntax: <code>&lt;command_name&gt; param=value ...</code> — move cursor onto a command line for inline help.</span>';
-      this._helpBar.append(hint);
-      return;
-    }
-
-    if (ctx.mode === "unknown") {
-      const warn = document.createElement("div");
-      warn.className = "script-help-unknown";
-      const code = document.createElement("code");
-      code.textContent = ctx.commandName;
-      warn.append("Unknown command ", code, " — press Ctrl+Space to see available commands.");
-      this._helpBar.append(warn);
-      return;
-    }
-
-    const { command, category, activeParamName, usedParamNames } = ctx;
-    const head = document.createElement("div");
-    head.className = "script-help-head";
-
-    const cmdTitle = document.createElement("strong");
-    cmdTitle.textContent = command.label || command.name;
-    const cmdCode = document.createElement("code");
-    cmdCode.textContent = command.name;
-    head.append(cmdTitle, cmdCode);
-
-    if (category) {
-      const catTag = document.createElement("span");
-      catTag.className = "script-help-cat";
-      catTag.textContent = category.label;
-      head.append(catTag);
-    }
-
-    if (command.description) {
-      const desc = document.createElement("span");
-      desc.className = "script-help-desc";
-      desc.textContent = command.description;
-      head.append(desc);
-    }
-    this._helpBar.append(head);
-
-    const params = Array.isArray(command.params) ? command.params : [];
-    const paramsWrap = document.createElement("div");
-    paramsWrap.className = "script-help-params";
-    if (!params.length) {
-      const none = document.createElement("span");
-      none.className = "hint-text";
-      none.textContent = "No parameters";
-      paramsWrap.append(none);
-    } else {
-      for (const p of params) {
-        const chip = document.createElement("span");
-        const isActive = p.name === activeParamName;
-        const isUsed = usedParamNames && usedParamNames.has(p.name);
-        chip.className = `script-param-chip${isActive ? " is-active" : ""}${isUsed ? " is-used" : ""}`;
-        chip.title = p.description || "";
-        const nameEl = document.createElement("code");
-        nameEl.textContent = `${p.name}=`;
-        const metaEl = document.createElement("span");
-        metaEl.textContent = `${formatParamTypeTag(p)}${p.required ? " *" : ""}`;
-        chip.append(nameEl, metaEl);
-        paramsWrap.append(chip);
-      }
-    }
-    this._helpBar.append(paramsWrap);
-
-    if (activeParamName) {
-      const activeDef = params.find((p) => p.name === activeParamName);
-      if (activeDef && activeDef.description) {
-        const activeDesc = document.createElement("div");
-        activeDesc.className = "script-help-active-param";
-        const strong = document.createElement("strong");
-        strong.textContent = `${activeDef.name}: `;
-        activeDesc.append(strong, activeDef.description);
-        this._helpBar.append(activeDesc);
-      }
-    }
+    renderScriptInlineHelp(this._helpBar, ctx);
   }
 
   dispose() {
@@ -1742,7 +1634,7 @@ export class FileBrowserPanel {
     const baseSrc = "/files/";
     this._element.innerHTML = `
       <div class="panel-toolbar files-toolbar">
-        <span class="hint-text">FileBrowser Quantum &middot; Downloads &amp; Tmp</span>
+        <span class="hint-text">FileBrowser Quantum &middot; Downloads, Tmp &amp; Scripts</span>
         <div class="panel-toolbar-right">
           <button class="btn btn-primary btn-sm files-open-csv-btn hidden" type="button" title="Open the currently viewed CSV file in the CSV Viewer panel">View as Table</button>
           <button class="btn btn-secondary btn-sm files-reload-btn" type="button">Reload</button>
@@ -2240,6 +2132,504 @@ export class CsvViewerPanel {
   }
 }
 
+const COMMON_TIMEZONES = [
+  "Europe/Rome",
+  "UTC",
+  "Europe/London",
+  "Europe/Berlin",
+  "Europe/Paris",
+  "Europe/Madrid",
+  "Europe/Zurich",
+  "America/New_York",
+  "America/Chicago",
+  "America/Los_Angeles",
+  "Asia/Tokyo",
+];
+
+function formatScheduleDateTime(isoStr, timeZone) {
+  if (!isoStr) return "—";
+  try {
+    return new Date(isoStr).toLocaleString("sv-SE", {
+      timeZone: timeZone || undefined,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    });
+  } catch {
+    return isoStr;
+  }
+}
+
+/**
+ * Panel 8: APScheduler Configuration Manager (/app/files/scripts/schedule.yaml)
+ * Supports timezone editing, creating/editing/deleting cron & at entries,
+ * activating/deactivating entries, and reloading YAML from disk.
+ */
+export class SchedulerPanel {
+  constructor(store) {
+    this._store = store;
+    this._unsubs = [];
+    this._editingId = null;
+    this._busy = false;
+    this._element = document.createElement("div");
+    this._element.className = "dv-panel-fill scheduler-panel";
+  }
+
+  get element() {
+    return this._element;
+  }
+
+  init() {
+    const now = new Date();
+    const todayIso = now.toISOString().slice(0, 10);
+    const pad = (n) => String(n).padStart(2, "0");
+    const defaultTime = `${pad(now.getHours())}:${pad((now.getMinutes() + 5) % 60)}`;
+    const tzDatalistId = `tz-list-${Math.random().toString(36).slice(2, 8)}`;
+    const tzOptionsHtml = COMMON_TIMEZONES.map((tz) => `<option value="${tz}"></option>`).join("");
+
+    this._element.innerHTML = `
+      <div class="panel-toolbar scheduler-toolbar">
+        <form class="sched-tz-form">
+          <label class="inline-field" title="IANA timezone used for cron and at schedules">
+            <span>Timezone</span>
+            <input class="sched-tz-input" type="text" list="${tzDatalistId}" value="Europe/Rome" autocomplete="off" required>
+            <datalist id="${tzDatalistId}">${tzOptionsHtml}</datalist>
+          </label>
+          <button class="btn btn-secondary btn-sm sched-tz-save-btn" type="submit">Save TZ</button>
+        </form>
+        <div class="panel-toolbar-right">
+          <button class="btn btn-secondary btn-sm sched-reload-btn" type="button" title="Reload /app/files/scripts/schedule.yaml from disk">Reload YAML</button>
+          <button class="btn btn-secondary btn-sm sched-refresh-btn" type="button" title="Refresh schedule list">Refresh</button>
+        </div>
+      </div>
+
+      <div class="dv-panel-scroll">
+        <div class="panel-inner scheduler-body">
+          <section class="panel-section sched-form-section">
+            <div class="section-head">
+              <h3 class="sched-form-title">New Schedule</h3>
+              <button class="btn btn-secondary btn-sm sched-cancel-edit-btn hidden" type="button">Cancel Edit</button>
+            </div>
+            <form class="sched-entry-form">
+              <div class="sched-form-row">
+                <label class="inline-field">
+                  <span>Type</span>
+                  <select class="toolbar-select sched-type-select">
+                    <option value="cron" selected>Cron (recurring)</option>
+                    <option value="at">At (one-shot)</option>
+                  </select>
+                </label>
+
+                <label class="inline-field grow-field sched-cron-wrap" title="5-field crontab: minute hour day month day_of_week">
+                  <span>Cron Expr</span>
+                  <input class="sched-cron-input" type="text" placeholder="e.g. */10 * * * * or 0 7 * * 1-5" autocomplete="off">
+                </label>
+
+                <div class="sched-at-wrap hidden">
+                  <label class="inline-field">
+                    <span>Date</span>
+                    <input class="sched-at-date" type="date" value="${todayIso}">
+                  </label>
+                  <label class="inline-field">
+                    <span>Time</span>
+                    <input class="sched-at-time" type="time" value="${defaultTime}">
+                  </label>
+                </div>
+              </div>
+
+              <div class="sched-form-row">
+                <label class="inline-field grow-field" title="Select a *.cmds file from /app/files/scripts">
+                  <span>Script (.cmds)</span>
+                  <select class="toolbar-select sched-file-select"></select>
+                </label>
+                <label class="inline-field checkbox-field" title="Whether this schedule is enabled">
+                  <input class="sched-active-checkbox" type="checkbox" checked>
+                  <span>Active</span>
+                </label>
+                <label class="inline-field checkbox-field" title="Validate the .cmds file syntax before saving">
+                  <input class="sched-validate-checkbox" type="checkbox" checked>
+                  <span>Validate script</span>
+                </label>
+                <button class="btn btn-primary btn-sm sched-submit-btn" type="submit">Add Schedule</button>
+              </div>
+              <div class="hint-text sched-form-hint">Cron fields: <code>minute hour day month day_of_week</code> (e.g. <code>*/10 * * * *</code> = every 10 min, <code>0 7 * * 1-5</code> = Mon-Fri 07:00).</div>
+            </form>
+          </section>
+
+          <section class="panel-section sched-load-errors hidden">
+            <div class="section-head">
+              <h3>Config Load Warnings</h3>
+            </div>
+            <ul class="sched-errors-list"></ul>
+          </section>
+
+          <section class="panel-section">
+            <div class="section-head">
+              <h3>Schedules (<span class="sched-count">0</span>)</h3>
+              <code class="sched-config-path">/app/files/scripts/schedule.yaml</code>
+            </div>
+            <ul class="sched-list"></ul>
+          </section>
+        </div>
+      </div>
+    `;
+
+    const root = this._element;
+    this._tzForm = root.querySelector(".sched-tz-form");
+    this._tzInput = root.querySelector(".sched-tz-input");
+    this._tzSaveBtn = root.querySelector(".sched-tz-save-btn");
+    this._reloadBtn = root.querySelector(".sched-reload-btn");
+    this._refreshBtn = root.querySelector(".sched-refresh-btn");
+    this._formSection = root.querySelector(".sched-form-section");
+    this._formTitle = root.querySelector(".sched-form-title");
+    this._cancelEditBtn = root.querySelector(".sched-cancel-edit-btn");
+    this._entryForm = root.querySelector(".sched-entry-form");
+    this._typeSelect = root.querySelector(".sched-type-select");
+    this._cronWrap = root.querySelector(".sched-cron-wrap");
+    this._cronInput = root.querySelector(".sched-cron-input");
+    this._atWrap = root.querySelector(".sched-at-wrap");
+    this._atDate = root.querySelector(".sched-at-date");
+    this._atTime = root.querySelector(".sched-at-time");
+    this._fileSelect = root.querySelector(".sched-file-select");
+    this._activeCheckbox = root.querySelector(".sched-active-checkbox");
+    this._validateCheckbox = root.querySelector(".sched-validate-checkbox");
+    this._submitBtn = root.querySelector(".sched-submit-btn");
+    this._loadErrorsSection = root.querySelector(".sched-load-errors");
+    this._loadErrorsList = root.querySelector(".sched-errors-list");
+    this._countEl = root.querySelector(".sched-count");
+    this._configPathEl = root.querySelector(".sched-config-path");
+    this._listEl = root.querySelector(".sched-list");
+
+    this._syncTypeInputs();
+
+    this._typeSelect.addEventListener("change", () => this._syncTypeInputs());
+
+    this._cancelEditBtn.addEventListener("click", () => this._exitEditMode());
+
+    this._tzForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const tz = this._tzInput.value.trim();
+      if (!tz || this._busy) return;
+      this._setBusy(true);
+      try {
+        await this._store.updateScheduleTimezone(tz);
+      } catch (err) {
+        this._store.notify(`Timezone update failed: ${err.message}`, true);
+      } finally {
+        this._setBusy(false);
+      }
+    });
+
+    this._reloadBtn.addEventListener("click", async () => {
+      if (this._busy) return;
+      this._setBusy(true);
+      try {
+        await this._store.reloadSchedules();
+      } finally {
+        this._setBusy(false);
+      }
+    });
+
+    this._refreshBtn.addEventListener("click", async () => {
+      if (this._busy) return;
+      this._setBusy(true);
+      try {
+        await this._store.fetchSchedules();
+      } finally {
+        this._setBusy(false);
+      }
+    });
+
+    this._entryForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (this._busy) return;
+
+      const type = this._typeSelect.value;
+      const file = this._fileSelect.value.trim();
+      const active = Boolean(this._activeCheckbox.checked);
+      const validateScript = Boolean(this._validateCheckbox.checked);
+
+      if (!file) {
+        this._store.notify("Select a *.cmds script file from /app/files/scripts first.", true);
+        return;
+      }
+
+      const payload = { type, file, active };
+      if (type === "cron") {
+        const expr = this._cronInput.value.trim();
+        if (!expr) {
+          this._store.notify("Cron expression is required (5 fields, e.g. */10 * * * *).", true);
+          return;
+        }
+        payload["cron-expr"] = expr;
+      } else {
+        const d = this._atDate.value.trim();
+        const t = this._atTime.value.trim().slice(0, 5);
+        if (!d || !t) {
+          this._store.notify("Both Date and Time are required for 'at' schedules.", true);
+          return;
+        }
+        payload.datetime = `${d} ${t}`;
+      }
+
+      this._setBusy(true);
+      try {
+        if (this._editingId) {
+          await this._store.updateSchedule(this._editingId, payload, validateScript);
+          this._exitEditMode();
+        } else {
+          await this._store.addSchedule(payload, validateScript);
+          if (type === "cron") {
+            this._cronInput.value = "";
+          }
+        }
+      } catch (err) {
+        this._store.notify(`Save schedule failed: ${err.message}`, true);
+      } finally {
+        this._setBusy(false);
+      }
+    });
+
+    const onSchedules = (state) => this._render(state);
+    this._unsubs.push(this._store.subscribe("schedules", onSchedules));
+    this._render(this._store.schedulesState);
+    this._store.fetchSchedules();
+  }
+
+  _setBusy(busy) {
+    this._busy = busy;
+    this._tzSaveBtn.disabled = busy;
+    this._reloadBtn.disabled = busy;
+    this._refreshBtn.disabled = busy;
+    this._submitBtn.disabled = busy;
+  }
+
+  _syncTypeInputs() {
+    const isCron = this._typeSelect.value === "cron";
+    this._cronWrap.classList.toggle("hidden", !isCron);
+    this._atWrap.classList.toggle("hidden", isCron);
+  }
+
+  _enterEditMode(entry) {
+    this._editingId = entry.id;
+    this._formSection.classList.add("is-editing");
+    this._formTitle.textContent = `Edit Schedule (${entry.id})`;
+    this._submitBtn.textContent = "Save Changes";
+    this._cancelEditBtn.classList.remove("hidden");
+
+    this._typeSelect.value = entry.type;
+    this._syncTypeInputs();
+
+    if (entry.type === "cron") {
+      this._cronInput.value = entry["cron-expr"] || "";
+    } else if (entry.datetime) {
+      const [d, t] = String(entry.datetime).split(" ");
+      if (d) this._atDate.value = d;
+      if (t) this._atTime.value = t.slice(0, 5);
+    }
+
+    // Ensure the entry's file is selectable even if temporarily missing
+    if (entry.file && ![...this._fileSelect.options].some((o) => o.value === entry.file)) {
+      const opt = document.createElement("option");
+      opt.value = entry.file;
+      opt.textContent = `${entry.file} (missing)`;
+      this._fileSelect.append(opt);
+    }
+    this._fileSelect.value = entry.file || "";
+    this._activeCheckbox.checked = Boolean(entry.active);
+
+    this._formSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  _exitEditMode() {
+    this._editingId = null;
+    this._formSection.classList.remove("is-editing");
+    this._formTitle.textContent = "New Schedule";
+    this._submitBtn.textContent = "Add Schedule";
+    this._cancelEditBtn.classList.add("hidden");
+    this._activeCheckbox.checked = true;
+  }
+
+  _populateScriptSelect(scripts) {
+    const prevValue = this._fileSelect.value;
+    this._fileSelect.innerHTML = "";
+    if (!scripts.length) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "No *.cmds files found in /app/files/scripts";
+      this._fileSelect.append(opt);
+      return;
+    }
+    for (const fname of scripts) {
+      const opt = document.createElement("option");
+      opt.value = fname;
+      opt.textContent = fname;
+      this._fileSelect.append(opt);
+    }
+    if (prevValue && scripts.includes(prevValue)) {
+      this._fileSelect.value = prevValue;
+    }
+  }
+
+  _render(state) {
+    if (!state) return;
+
+    if (state.timezone && document.activeElement !== this._tzInput) {
+      this._tzInput.value = state.timezone;
+    }
+    if (state.config_path) {
+      this._configPathEl.textContent = state.config_path;
+    }
+
+    this._populateScriptSelect(state.available_scripts || []);
+
+    const loadErrors = Array.isArray(state.load_errors) ? state.load_errors : [];
+    this._loadErrorsList.innerHTML = "";
+    this._loadErrorsSection.classList.toggle("hidden", loadErrors.length === 0);
+    for (const msg of loadErrors) {
+      const li = document.createElement("li");
+      li.className = "job-error";
+      li.textContent = msg;
+      this._loadErrorsList.append(li);
+    }
+
+    const schedules = Array.isArray(state.schedules) ? state.schedules : [];
+    this._countEl.textContent = String(schedules.length);
+    this._listEl.innerHTML = "";
+
+    if (state.error && schedules.length === 0) {
+      const li = document.createElement("li");
+      li.className = "job-error";
+      li.textContent = `Error loading schedules: ${state.error}`;
+      this._listEl.append(li);
+      return;
+    }
+
+    if (!schedules.length) {
+      const empty = document.createElement("li");
+      empty.className = "empty-state";
+      empty.textContent = "No schedules configured yet. Add one above to get started.";
+      this._listEl.append(empty);
+      return;
+    }
+
+    for (const entry of schedules) {
+      this._listEl.append(this._createScheduleRow(entry, state.timezone));
+    }
+  }
+
+  _createScheduleRow(entry, timeZone) {
+    const li = document.createElement("li");
+    li.className = `sched-item${entry.active ? "" : " is-inactive"}${this._editingId === entry.id ? " is-editing" : ""}`;
+    li.dataset.scheduleId = entry.id;
+
+    const main = document.createElement("div");
+    main.className = "sched-item-main";
+
+    const topRow = document.createElement("div");
+    topRow.className = "sched-item-head";
+
+    const toggleLabel = document.createElement("label");
+    toggleLabel.className = "sched-toggle-wrap";
+    toggleLabel.title = entry.active ? "Deactivate schedule" : "Activate schedule";
+    const toggleCb = document.createElement("input");
+    toggleCb.type = "checkbox";
+    toggleCb.className = "sched-active-toggle";
+    toggleCb.checked = Boolean(entry.active);
+    toggleCb.addEventListener("change", async () => {
+      const desired = Boolean(toggleCb.checked);
+      toggleCb.disabled = true;
+      try {
+        await this._store.setScheduleActive(entry.id, desired);
+      } catch (err) {
+        toggleCb.checked = !desired;
+        this._store.notify(`Toggle failed: ${err.message}`, true);
+      } finally {
+        toggleCb.disabled = false;
+      }
+    });
+    toggleLabel.append(toggleCb);
+
+    const typeBadge = document.createElement("span");
+    typeBadge.className = `status-badge sched-type-${entry.type}`;
+    typeBadge.textContent = entry.type;
+
+    const specCode = document.createElement("code");
+    specCode.className = "sched-spec-code";
+    specCode.textContent = entry.type === "cron" ? entry["cron-expr"] : entry.datetime;
+
+    const fileSpan = document.createElement("span");
+    fileSpan.className = "sched-file-name";
+    fileSpan.textContent = entry.file;
+
+    const stateBadge = document.createElement("span");
+    if (entry.scheduled) {
+      stateBadge.className = "status-badge status-completed";
+      stateBadge.textContent = "scheduled";
+    } else if (!entry.active) {
+      stateBadge.className = "status-badge status-cancelled";
+      stateBadge.textContent = "paused";
+    } else {
+      stateBadge.className = "status-badge status-queued";
+      stateBadge.textContent = "expired";
+    }
+
+    topRow.append(toggleLabel, typeBadge, specCode, fileSpan, stateBadge);
+    main.append(topRow);
+
+    const meta = document.createElement("div");
+    meta.className = "job-meta";
+    const nextRunText = entry.next_run_time
+      ? `Next run: ${formatScheduleDateTime(entry.next_run_time, timeZone)} (${timeZone})`
+      : entry.active
+        ? "Not scheduled (past datetime)"
+        : "Inactive";
+    meta.textContent = `id=${entry.id} · ${nextRunText}`;
+    main.append(meta);
+
+    const actions = document.createElement("div");
+    actions.className = "sched-item-actions";
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "btn btn-secondary btn-sm sched-edit-btn";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => this._enterEditMode(entry));
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-danger btn-sm sched-delete-btn";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async () => {
+      delBtn.disabled = true;
+      try {
+        if (this._editingId === entry.id) {
+          this._exitEditMode();
+        }
+        await this._store.deleteSchedule(entry.id);
+      } catch (err) {
+        delBtn.disabled = false;
+        this._store.notify(`Delete failed: ${err.message}`, true);
+      }
+    });
+
+    actions.append(editBtn, delBtn);
+    li.append(main, actions);
+    return li;
+  }
+
+  dispose() {
+    for (const unsub of this._unsubs) {
+      unsub();
+    }
+    this._unsubs = [];
+  }
+}
+
 /**
  * Watermark shown when the workspace has no open panels.
  */
@@ -2268,6 +2658,7 @@ export class WorkspaceWatermark {
           <button class="btn btn-secondary btn-sm" type="button" data-open-panel="script">+ Command Script</button>
           <button class="btn btn-secondary btn-sm" type="button" data-open-panel="files">+ Files</button>
           <button class="btn btn-secondary btn-sm" type="button" data-open-panel="csv">+ CSV Viewer</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-open-panel="scheduler">+ Scheduler</button>
         </div>
         <div class="watermark-footer">
           <button class="btn btn-primary btn-sm watermark-reset-btn" type="button">Restore Default Layout</button>

@@ -8,6 +8,7 @@ from cron.models import (
   SchedulesResponse,
   ScheduleType,
   UpdateScheduleRequest,
+  UpdateTimezoneRequest,
 )
 from cron.parser import (
   CompiledSchedule,
@@ -44,6 +45,7 @@ __all__ = [
   "ScheduleType",
   "ScriptFileNotFoundError",
   "UpdateScheduleRequest",
+  "UpdateTimezoneRequest",
   "compile_schedule_item",
   "validate_script_filename",
 ]

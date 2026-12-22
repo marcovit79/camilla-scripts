@@ -699,15 +699,171 @@ export function applyScriptDiagnostics(view, errors) {
   view.dispatch(setDiagnostics(view.state, diagnostics));
 }
 
+export function renderScriptErrors(container, errors, view) {
+  const list = Array.isArray(errors) ? errors : [];
+  container.innerHTML = "";
+  if (!list.length) {
+    container.classList.add("hidden");
+    return;
+  }
+  container.classList.remove("hidden");
+
+  const ul = document.createElement("ul");
+  ul.className = "script-errors-list";
+  for (const err of list) {
+    const li = document.createElement("li");
+    li.className = "script-error-item";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "script-error-jump";
+    btn.innerHTML = `<span class="script-error-loc">Line ${err.line}</span><span class="script-error-msg"></span>`;
+    btn.querySelector(".script-error-msg").textContent = err.message;
+    btn.addEventListener("click", () => {
+      if (!view) return;
+      const doc = view.state.doc;
+      const lineNum = Math.max(1, Math.min(doc.lines, Number(err.line) || 1));
+      const lineInfo = doc.line(lineNum);
+      const colOffset = Math.max(0, (Number(err.column) || 1) - 1);
+      const pos = Math.min(lineInfo.from + colOffset, lineInfo.to);
+      view.dispatch({
+        selection: { anchor: pos },
+        scrollIntoView: true,
+      });
+      view.focus();
+    });
+    li.append(btn);
+    ul.append(li);
+  }
+  container.append(ul);
+}
+
+export function renderScriptInlineHelp(container, ctx) {
+  container.innerHTML = "";
+
+  if (!ctx || ctx.mode === "idle") {
+    const hint = document.createElement("div");
+    hint.className = "script-help-idle";
+    hint.innerHTML =
+      '<span>Syntax: <code>&lt;command_name&gt; param=value ...</code> — move cursor onto a command line for inline help.</span>';
+    container.append(hint);
+    return;
+  }
+
+  if (ctx.mode === "unknown") {
+    const warn = document.createElement("div");
+    warn.className = "script-help-unknown";
+    const code = document.createElement("code");
+    code.textContent = ctx.commandName;
+    warn.append("Unknown command ", code, " — press Ctrl+Space to see available commands.");
+    container.append(warn);
+    return;
+  }
+
+  const { command, category, activeParamName, usedParamNames } = ctx;
+  const head = document.createElement("div");
+  head.className = "script-help-head";
+
+  const cmdTitle = document.createElement("strong");
+  cmdTitle.textContent = command.label || command.name;
+  const cmdCode = document.createElement("code");
+  cmdCode.textContent = command.name;
+  head.append(cmdTitle, cmdCode);
+
+  if (category) {
+    const catTag = document.createElement("span");
+    catTag.className = "script-help-cat";
+    catTag.textContent = category.label;
+    head.append(catTag);
+  }
+
+  if (command.description) {
+    const desc = document.createElement("span");
+    desc.className = "script-help-desc";
+    desc.textContent = command.description;
+    head.append(desc);
+  }
+  container.append(head);
+
+  const params = Array.isArray(command.params) ? command.params : [];
+  const paramsWrap = document.createElement("div");
+  paramsWrap.className = "script-help-params";
+  if (!params.length) {
+    const none = document.createElement("span");
+    none.className = "hint-text";
+    none.textContent = "No parameters";
+    paramsWrap.append(none);
+  } else {
+    for (const p of params) {
+      const chip = document.createElement("span");
+      const isActive = p.name === activeParamName;
+      const isUsed = usedParamNames && usedParamNames.has(p.name);
+      chip.className = `script-param-chip${isActive ? " is-active" : ""}${isUsed ? " is-used" : ""}`;
+      chip.title = p.description || "";
+      const nameEl = document.createElement("code");
+      nameEl.textContent = `${p.name}=`;
+      const metaEl = document.createElement("span");
+      metaEl.textContent = `${formatParamTypeTag(p)}${p.required ? " *" : ""}`;
+      chip.append(nameEl, metaEl);
+      paramsWrap.append(chip);
+    }
+  }
+  container.append(paramsWrap);
+
+  if (activeParamName) {
+    const activeDef = params.find((p) => p.name === activeParamName);
+    if (activeDef && activeDef.description) {
+      const activeDesc = document.createElement("div");
+      activeDesc.className = "script-help-active-param";
+      const strong = document.createElement("strong");
+      strong.textContent = `${activeDef.name}: `;
+      activeDesc.append(strong, activeDef.description);
+      container.append(activeDesc);
+    }
+  }
+}
+
 export function createCommandScriptEditor({
   parent,
   initialDoc = "",
   getCatalog,
   onDocChange,
   onCursorContextChange,
+  onSaveShortcut,
   onValidateShortcut,
   onEnqueueShortcut,
 }) {
+  const customKeyBindings = [
+    {
+      key: "Mod-Enter",
+      run: () => {
+        if (onValidateShortcut) onValidateShortcut();
+        return true;
+      },
+    },
+    {
+      key: "Mod-Shift-Enter",
+      run: () => {
+        if (onEnqueueShortcut) onEnqueueShortcut();
+        return true;
+      },
+    },
+    {
+      key: "Ctrl-Space",
+      run: startCompletion,
+    },
+  ];
+
+  if (onSaveShortcut) {
+    customKeyBindings.unshift({
+      key: "Mod-s",
+      preventDefault: true,
+      run: () => {
+        onSaveShortcut();
+        return true;
+      },
+    });
+  }
+
   const extensions = [
     lineNumbers(),
     lintGutter(),
@@ -730,24 +886,7 @@ export function createCommandScriptEditor({
     }),
     createHoverTooltip(getCatalog),
     keymap.of([
-      {
-        key: "Mod-Enter",
-        run: () => {
-          if (onValidateShortcut) onValidateShortcut();
-          return true;
-        },
-      },
-      {
-        key: "Mod-Shift-Enter",
-        run: () => {
-          if (onEnqueueShortcut) onEnqueueShortcut();
-          return true;
-        },
-      },
-      {
-        key: "Ctrl-Space",
-        run: startCompletion,
-      },
+      ...customKeyBindings,
       ...completionKeymap,
       ...defaultKeymap,
       ...historyKeymap,

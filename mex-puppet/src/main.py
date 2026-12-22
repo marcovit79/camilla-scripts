@@ -62,6 +62,7 @@ from cron import (
   ScheduleSyntaxError,
   ScriptFileNotFoundError,
   UpdateScheduleRequest,
+  UpdateTimezoneRequest,
 )
 from utils.Logger import Logger
 
@@ -312,6 +313,47 @@ def create_app(
     scheduler: CronSchedulerService = app.state.cron_scheduler
     try:
       return scheduler.add_schedule(payload, validate_script=validate_script)
+    except ScriptFileNotFoundError as exc:
+      raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except DuplicateScheduleError as exc:
+      raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ScheduleSyntaxError as exc:
+      raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ScriptParseError as exc:
+      raise HTTPException(
+        status_code=422,
+        detail={
+          "message": f"Script '{payload.file}' failed validation.",
+          "errors": [err.model_dump(mode="json") for err in exc.errors],
+        },
+      ) from exc
+
+  @app.put("/api/schedules/timezone", response_model=SchedulesResponse)
+  def update_schedule_timezone(payload: UpdateTimezoneRequest) -> SchedulesResponse:
+    scheduler: CronSchedulerService = app.state.cron_scheduler
+    try:
+      return scheduler.set_timezone(payload.timezone)
+    except ScheduleSyntaxError as exc:
+      raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+  @app.put("/api/schedules/{schedule_id}", response_model=ScheduleEntry)
+  def replace_schedule(
+    schedule_id: str,
+    payload: AddScheduleRequest,
+    validate_script: bool = Query(
+      default=True,
+      description="Validate the referenced '*.cmds' file with ScriptParser before saving.",
+    ),
+  ) -> ScheduleEntry:
+    scheduler: CronSchedulerService = app.state.cron_scheduler
+    try:
+      return scheduler.update_schedule(
+        schedule_id,
+        payload,
+        validate_script=validate_script,
+      )
+    except ScheduleNotFoundError as exc:
+      raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ScriptFileNotFoundError as exc:
       raise HTTPException(status_code=404, detail=str(exc)) from exc
     except DuplicateScheduleError as exc:

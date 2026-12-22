@@ -65,6 +65,14 @@ class UpdateScheduleRequest(BaseModel):
   active: bool
 
 
+class UpdateTimezoneRequest(BaseModel):
+  """Request body for `PUT /api/schedules/timezone`."""
+
+  model_config = ConfigDict(extra="forbid")
+
+  timezone: str
+
+
 class SchedulesResponse(BaseModel):
   """Response body for `GET /api/schedules` and `POST /api/schedules/reload`."""
 

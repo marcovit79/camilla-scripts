@@ -3,4 +3,8 @@ schedules:
 - type: cron
   cron-expr: '*/10 * * * *'
   file: hello_telegram.cmds
-  active: true
+  active: false
+- type: cron
+  cron-expr: '30 22 * * *'
+  file: daily_exports.cmds
+  active: false

@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import threading
 from typing import Any
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from pydantic import ValidationError
@@ -310,6 +310,87 @@ class CronSchedulerService:
         f"Updated schedule '{entry.id}' active={entry.active} (next_run={entry.next_run_time})."
       )
       return entry
+
+  def update_schedule(
+    self,
+    schedule_id: str,
+    request: AddScheduleRequest,
+    validate_script: bool = True,
+  ) -> ScheduleEntry:
+    with self._lock:
+      idx = next((i for i, c in enumerate(self._entries) if c.id == schedule_id), None)
+      if idx is None:
+        raise ScheduleNotFoundError(f"Schedule '{schedule_id}' not found.")
+
+      compiled = compile_schedule_item(request, self._tz)
+      now = self._now()
+
+      if compiled.item.type == ScheduleType.AT and compiled.item.active:
+        if compiled.run_at is None or compiled.run_at <= now:
+          raise ScheduleSyntaxError(
+            f"Scheduled datetime '{compiled.item.datetime}' ({self._tz_name}) is in the past."
+          )
+
+      if any(i != idx and existing.id == compiled.id for i, existing in enumerate(self._entries)):
+        raise DuplicateScheduleError(
+          f"Another schedule already exists with id='{compiled.id}' (file='{compiled.item.file}')."
+        )
+
+      if not self._repo.script_exists(compiled.item.file):
+        raise ScriptFileNotFoundError(
+          f"Script file '{compiled.item.file}' not found in '{self._repo.scripts_dir}'."
+        )
+
+      if validate_script:
+        content = self._repo.read_script(compiled.item.file)
+        self._script_parser.parse(content)
+
+      old_id = self._entries[idx].id
+      updated_entries = list(self._entries)
+      updated_entries[idx] = compiled
+      self._repo.save(self._tz_name, [c.item for c in updated_entries])
+      self._entries = updated_entries
+
+      self._remove_job_unlocked(old_id)
+      if compiled.item.active:
+        self._register_job_unlocked(compiled, now)
+
+      entry = self._to_entry_unlocked(compiled)
+      self._log_info(
+        f"Edited schedule '{old_id}' -> '{entry.id}' (type={entry.type.value}, "
+        f"file={entry.file}, active={entry.active}, next_run={entry.next_run_time})."
+      )
+      return entry
+
+  def set_timezone(self, timezone_name: str) -> SchedulesResponse:
+    cleaned = (timezone_name or "").strip()
+    if not cleaned:
+      raise ScheduleSyntaxError("Timezone must be a non-empty IANA timezone name (e.g. 'Europe/Rome').")
+    try:
+      new_tz = ZoneInfo(cleaned)
+    except ZoneInfoNotFoundError as exc:
+      raise ScheduleSyntaxError(
+        f"Invalid IANA timezone '{cleaned}' (examples: 'Europe/Rome', 'UTC', 'America/New_York')."
+      ) from exc
+
+    with self._lock:
+      recompiled: list[CompiledSchedule] = []
+      for existing in self._entries:
+        recompiled.append(compile_schedule_item(existing.item, new_tz))
+
+      self._repo.save(cleaned, [c.item for c in recompiled])
+      self._tz_name = cleaned
+      self._tz = new_tz
+      self._entries = recompiled
+
+      if self._scheduler is not None:
+        self._scheduler.remove_all_jobs()
+        now = self._now()
+        for compiled in self._entries:
+          self._register_job_unlocked(compiled, now)
+
+      self._log_info(f"Updated scheduler timezone to '{self._tz_name}'.")
+      return self.list_schedules()
 
   def delete_schedule(self, schedule_id: str) -> str:
     with self._lock:

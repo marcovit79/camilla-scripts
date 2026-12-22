@@ -7,6 +7,7 @@ import {
   NoVncPanel,
   PANEL_DEFINITIONS,
   QueuePanel,
+  SchedulerPanel,
   ScriptPanel,
   WorkspaceWatermark,
 } from "./panels.js";
@@ -424,6 +425,8 @@ api = createDockview(dockviewRoot, {
         return new FileBrowserPanel(store);
       case "csv":
         return new CsvViewerPanel(store);
+      case "scheduler":
+        return new SchedulerPanel(store);
       default:
         throw new Error(`Unknown panel component: ${options.name}`);
     }

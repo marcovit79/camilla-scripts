@@ -94,6 +94,15 @@ export class ControlStore {
       error: null,
     };
     this.activeCsvFile = null;
+    this.schedulesState = {
+      timezone: "Europe/Rome",
+      config_path: "",
+      schedules: [],
+      available_scripts: [],
+      load_errors: [],
+      loading: false,
+      error: null,
+    };
   }
 
   subscribe(eventName, handler) {
@@ -194,6 +203,174 @@ export class ControlStore {
       resolved_variables: data.resolved_variables || {},
       errors: Array.isArray(data.errors) ? data.errors : [],
     };
+  }
+
+  _extractApiError(data, status) {
+    if (!data || typeof data !== "object") return `HTTP ${status}`;
+    const detail = data.detail;
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) {
+      return detail
+        .map((item) => {
+          const loc = Array.isArray(item.loc) ? item.loc.slice(1).join(".") : "";
+          return loc ? `${loc}: ${item.msg}` : item.msg;
+        })
+        .filter(Boolean)
+        .join("; ");
+    }
+    if (detail && typeof detail === "object") {
+      if (Array.isArray(detail.errors) && detail.errors.length) {
+        const errs = detail.errors
+          .map((e) => (e.line ? `line ${e.line}: ${e.message}` : e.message))
+          .join("; ");
+        return detail.message ? `${detail.message} (${errs})` : errs;
+      }
+      if (detail.message) return String(detail.message);
+    }
+    return `HTTP ${status}`;
+  }
+
+  _setSchedulesState(partial) {
+    this.schedulesState = {
+      ...this.schedulesState,
+      ...partial,
+    };
+    this._emit("schedules", this.schedulesState);
+    return this.schedulesState;
+  }
+
+  async fetchSchedules() {
+    this._setSchedulesState({ loading: true, error: null });
+    try {
+      const res = await fetch("/api/schedules", { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(this._extractApiError(data, res.status));
+      }
+      return this._setSchedulesState({
+        timezone: data.timezone || "Europe/Rome",
+        config_path: data.config_path || "",
+        schedules: Array.isArray(data.schedules) ? data.schedules : [],
+        available_scripts: Array.isArray(data.available_scripts) ? data.available_scripts : [],
+        load_errors: Array.isArray(data.load_errors) ? data.load_errors : [],
+        loading: false,
+        error: null,
+      });
+    } catch (err) {
+      return this._setSchedulesState({
+        loading: false,
+        error: err.message || "Failed to load schedules",
+      });
+    }
+  }
+
+  async reloadSchedules() {
+    this._setSchedulesState({ loading: true, error: null });
+    try {
+      const res = await fetch("/api/schedules/reload", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(this._extractApiError(data, res.status));
+      }
+      this._setSchedulesState({
+        timezone: data.timezone || "Europe/Rome",
+        config_path: data.config_path || "",
+        schedules: Array.isArray(data.schedules) ? data.schedules : [],
+        available_scripts: Array.isArray(data.available_scripts) ? data.available_scripts : [],
+        load_errors: Array.isArray(data.load_errors) ? data.load_errors : [],
+        loading: false,
+        error: null,
+      });
+      this.notify(`Reloaded ${this.schedulesState.schedules.length} schedule(s) from disk.`);
+      return true;
+    } catch (err) {
+      this._setSchedulesState({ loading: false, error: err.message });
+      this.notify(`Reload schedules failed: ${err.message}`, true);
+      return false;
+    }
+  }
+
+  async addSchedule(payload, validateScript = true) {
+    const url = `/api/schedules?validate_script=${validateScript ? "true" : "false"}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(this._extractApiError(data, res.status));
+    }
+    await this.fetchSchedules();
+    this.notify(`Added schedule '${data.id}' (${data.file}).`);
+    return data;
+  }
+
+  async updateSchedule(scheduleId, payload, validateScript = true) {
+    const url = `/api/schedules/${encodeURIComponent(scheduleId)}?validate_script=${validateScript ? "true" : "false"}`;
+    const res = await fetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(this._extractApiError(data, res.status));
+    }
+    await this.fetchSchedules();
+    this.notify(`Updated schedule (${data.file}).`);
+    return data;
+  }
+
+  async setScheduleActive(scheduleId, active) {
+    const res = await fetch(`/api/schedules/${encodeURIComponent(scheduleId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active: Boolean(active) }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(this._extractApiError(data, res.status));
+    }
+    await this.fetchSchedules();
+    this.notify(`Schedule '${data.id}' ${data.active ? "activated" : "deactivated"}.`);
+    return data;
+  }
+
+  async deleteSchedule(scheduleId) {
+    const res = await fetch(`/api/schedules/${encodeURIComponent(scheduleId)}`, {
+      method: "DELETE",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(this._extractApiError(data, res.status));
+    }
+    await this.fetchSchedules();
+    this.notify(`Deleted schedule '${scheduleId}'.`);
+    return data;
+  }
+
+  async updateScheduleTimezone(timezone) {
+    const res = await fetch("/api/schedules/timezone", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ timezone }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(this._extractApiError(data, res.status));
+    }
+    this._setSchedulesState({
+      timezone: data.timezone || timezone,
+      config_path: data.config_path || "",
+      schedules: Array.isArray(data.schedules) ? data.schedules : [],
+      available_scripts: Array.isArray(data.available_scripts) ? data.available_scripts : [],
+      load_errors: Array.isArray(data.load_errors) ? data.load_errors : [],
+      loading: false,
+      error: null,
+    });
+    this.notify(`Scheduler timezone updated to '${this.schedulesState.timezone}'.`);
+    return data;
   }
 
   async enqueueScript(script) {
