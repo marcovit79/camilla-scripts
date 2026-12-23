@@ -30,6 +30,7 @@ from control.commands import (
 )
 from control.log_bridge import WebSocketPrompter
 from control.models import (
+  ClearHistoryResponse,
   ClearQueueResponse,
   CommandDefinition,
   CommandsResponse,
@@ -218,6 +219,12 @@ def create_app(
     if job is None:
       raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found.")
     return job
+
+  @app.delete("/api/queue/history", response_model=ClearHistoryResponse)
+  def clear_queue_history() -> ClearHistoryResponse:
+    qm: CommandQueueManager = app.state.queue_manager
+    cleared_count = qm.clear_history()
+    return ClearHistoryResponse(cleared_count=cleared_count)
 
   @app.delete("/api/queue/{job_id}", response_model=QueuedJob)
   def cancel_queue_job(job_id: str) -> QueuedJob:

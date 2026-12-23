@@ -9,6 +9,16 @@ esac
 mkdir -p /app/files/downloads /app/files/tmp /app/files/scripts /app/filebrowser/data /app/filebrowser/tmp
 echo "resolver ${NS:-127.0.0.11} valid=10s ipv6=off;" > /tmp/nginx_resolver.conf
 
+PLACEMENT_MODE="${NEW_PANELS_PLACEMENT_MODE:-right}"
+case "$PLACEMENT_MODE" in
+  right|below|within|left|above|floating|edge-left|edge-right|edge-bottom) ;;
+  *)
+    echo "Warning: invalid NEW_PANELS_PLACEMENT_MODE='$PLACEMENT_MODE', falling back to 'right'" >&2
+    PLACEMENT_MODE="right"
+    ;;
+esac
+printf 'window.__FRONTEND_CONFIG__ = { newPanelsPlacementMode: "%s" };\n' "$PLACEMENT_MODE" > /tmp/frontend_config.js
+
 (cd /app/filebrowser && exec /app/filebrowser/filebrowser -c /app/filebrowser/config.yaml >/tmp/filebrowser.log 2>&1) &
 FB_PID=$!
 

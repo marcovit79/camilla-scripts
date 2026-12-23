@@ -1,7 +1,6 @@
 import { ControlStore } from "./store.js";
 import {
   CommandsPanel,
-  CsvViewerPanel,
   FileBrowserPanel,
   LogsPanel,
   NoVncPanel,
@@ -14,6 +13,27 @@ import {
 
 const LAYOUT_STORAGE_KEY = "mex_puppet_dockview_layout_v1";
 const SAVE_DEBOUNCE_MS = 180;
+const VALID_PLACEMENT_MODES = new Set([
+  "right",
+  "below",
+  "within",
+  "left",
+  "above",
+  "floating",
+  "edge-left",
+  "edge-right",
+  "edge-bottom",
+]);
+
+function resolveDefaultPlacementMode() {
+  const configured = window.__FRONTEND_CONFIG__?.newPanelsPlacementMode;
+  if (typeof configured === "string" && VALID_PLACEMENT_MODES.has(configured)) {
+    return configured;
+  }
+  return "right";
+}
+
+const DEFAULT_PLACEMENT_MODE = resolveDefaultPlacementMode();
 
 const dockviewModule = window["dockview-core"];
 if (!dockviewModule || typeof dockviewModule.createDockview !== "function") {
@@ -27,8 +47,7 @@ const wsBadge = document.getElementById("ws-badge");
 const healthBadge = document.getElementById("health-badge");
 const duckdbLink = document.getElementById("duckdb-link");
 const dashLink = document.getElementById("dash-link");
-const placementSelect = document.getElementById("placement-select");
-const dockEdgeSelect = document.getElementById("dock-edge-select");
+const dockEdgeButtons = [...document.querySelectorAll(".dock-edge-btn")];
 const floatActiveBtn = document.getElementById("float-active-btn");
 const maximizeActiveBtn = document.getElementById("maximize-active-btn");
 const presetSelect = document.getElementById("preset-select");
@@ -71,10 +90,6 @@ store.subscribe("health", (health) => {
 
 store.subscribe("feedback", ({ message, isError }) => {
   showToast(message, isError);
-});
-
-store.subscribe("open_csv", () => {
-  addOrFocusPanel("csv");
 });
 
 let api = null;
@@ -165,7 +180,7 @@ function addOrFocusPanel(panelKey, explicitMode = null) {
     return existing;
   }
 
-  const mode = explicitMode || placementSelect.value || "right";
+  const mode = explicitMode || DEFAULT_PLACEMENT_MODE;
   const options = {
     id: def.id,
     component: def.component,
@@ -372,13 +387,17 @@ function syncToolbarState() {
   }
 
   const hasActive = Boolean(api.activePanel);
-  dockEdgeSelect.disabled = !hasActive;
+  for (const btn of dockEdgeButtons) {
+    btn.disabled = !hasActive;
+  }
   floatActiveBtn.disabled = !hasActive;
-  maximizeActiveBtn.disabled = !hasActive && !api.hasMaximizedGroup();
-
   const isMax = api.hasMaximizedGroup();
+  maximizeActiveBtn.disabled = !hasActive && !isMax;
+
   maximizeActiveBtn.classList.toggle("is-active", isMax);
-  maximizeActiveBtn.textContent = isMax ? "Restore" : "Maximize";
+  const maxTooltip = isMax ? "Restore maximized panel group" : "Maximize active panel group";
+  maximizeActiveBtn.title = maxTooltip;
+  maximizeActiveBtn.setAttribute("aria-label", maxTooltip);
 }
 
 function restoreOrInitLayout() {
@@ -423,8 +442,6 @@ api = createDockview(dockviewRoot, {
         return new ScriptPanel(store);
       case "files":
         return new FileBrowserPanel(store);
-      case "csv":
-        return new CsvViewerPanel(store);
       case "scheduler":
         return new SchedulerPanel(store);
       default:
@@ -456,12 +473,13 @@ for (const btn of panelToggleButtons) {
   });
 }
 
-dockEdgeSelect.addEventListener("change", () => {
-  const pos = dockEdgeSelect.value;
-  dockEdgeSelect.value = "";
-  if (!pos || !api.activePanel) return;
-  dockPanelToEdge(api.activePanel, pos, { collapse: true });
-});
+for (const btn of dockEdgeButtons) {
+  btn.addEventListener("click", () => {
+    const pos = btn.dataset.dockEdge;
+    if (!pos || !api.activePanel) return;
+    dockPanelToEdge(api.activePanel, pos, { collapse: true });
+  });
+}
 
 floatActiveBtn.addEventListener("click", () => {
   const active = api.activePanel;

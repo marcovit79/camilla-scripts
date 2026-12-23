@@ -1,6 +1,40 @@
-/* Injected "View as Table" button + full-screen PapaParse/Tabulator overlay for FileBrowser Quantum */
+/* Injected default CSV Table Viewer for *.csv / *.tsv files inside FileBrowser Quantum */
 
-.fb-csv-table-btn {
+#editor-root.fb-csv-active,
+#previewer.fb-csv-active {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  background: #11111b !important;
+}
+
+#editor-root.fb-csv-active > #editor-container,
+#previewer.fb-csv-active > *:not(#fb-csv-shell) {
+  display: none !important;
+}
+
+.fb-csv-shell {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #11111b;
+  color: #cdd6f4;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  box-sizing: border-box;
+}
+
+.fb-csv-shell *,
+.fb-csv-shell *::before,
+.fb-csv-shell *::after {
+  box-sizing: border-box;
+}
+
+/* Header button shown when user toggles to Raw Editor */
+.fb-csv-header-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -20,23 +54,8 @@
   transition: filter 0.12s ease;
 }
 
-.fb-csv-table-btn:hover {
+.fb-csv-header-btn:hover {
   filter: brightness(1.08);
-}
-
-.fb-csv-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 99999;
-  display: flex;
-  flex-direction: column;
-  background: #11111b;
-  color: #cdd6f4;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-}
-
-.fb-csv-overlay.fb-csv-hidden {
-  display: none !important;
 }
 
 .fb-csv-topbar {
@@ -46,7 +65,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
-  padding: 8px 12px;
+  padding: 7px 12px;
   background: #181825;
   border-bottom: 1px solid #313244;
 }
@@ -60,27 +79,30 @@
 }
 
 .fb-csv-title {
-  font-size: 0.86rem;
-  font-weight: 700;
-  color: #cdd6f4;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #a6adc8;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 42vw;
+  max-width: 36vw;
 }
 
 .fb-csv-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: none;
+  border: 1px solid #45475a;
   border-radius: 6px;
-  padding: 5px 10px;
+  padding: 4px 10px;
   font-size: 0.78rem;
   font-weight: 600;
+  line-height: 1.3;
   cursor: pointer;
-  background: #45475a;
+  background: #313244;
   color: #cdd6f4;
+  transition: filter 0.12s ease;
 }
 
 .fb-csv-btn:hover:not(:disabled) {
@@ -94,11 +116,7 @@
 
 .fb-csv-btn-primary {
   background: #89b4fa;
-  color: #11111b;
-}
-
-.fb-csv-btn-danger {
-  background: #f38ba8;
+  border-color: #89b4fa;
   color: #11111b;
 }
 
@@ -121,7 +139,7 @@
 }
 
 .fb-csv-search {
-  width: 200px;
+  width: 190px;
 }
 
 .fb-csv-cellbar {
@@ -193,30 +211,30 @@
   color: #a6adc8;
 }
 
-/* Catppuccin Mocha overrides for Tabulator inside the overlay */
-.fb-csv-overlay .tabulator {
+/* Catppuccin Mocha overrides for Tabulator inside the inline CSV shell */
+.fb-csv-shell .tabulator {
   background-color: #11111b;
   border: none;
   font-size: 0.8rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-.fb-csv-overlay .tabulator .tabulator-header {
+.fb-csv-shell .tabulator .tabulator-header {
   background-color: #181825;
   border-bottom: 1px solid #45475a;
   color: #cdd6f4;
 }
 
-.fb-csv-overlay .tabulator .tabulator-header .tabulator-col {
+.fb-csv-shell .tabulator .tabulator-header .tabulator-col {
   background-color: #181825;
   border-right: 1px solid #313244;
 }
 
-.fb-csv-overlay .tabulator .tabulator-header .tabulator-col.tabulator-sortable:hover {
+.fb-csv-shell .tabulator .tabulator-header .tabulator-col.tabulator-sortable:hover {
   background-color: #313244;
 }
 
-.fb-csv-overlay .tabulator .tabulator-header .tabulator-col .tabulator-header-filter input {
+.fb-csv-shell .tabulator .tabulator-header .tabulator-col .tabulator-header-filter input {
   background: #11111b;
   color: #cdd6f4;
   border: 1px solid #45475a;
@@ -225,30 +243,30 @@
   font-size: 0.74rem;
 }
 
-.fb-csv-overlay .tabulator .tabulator-tableholder .tabulator-table {
+.fb-csv-shell .tabulator .tabulator-tableholder .tabulator-table {
   background-color: #11111b;
   color: #cdd6f4;
 }
 
-.fb-csv-overlay .tabulator-row {
+.fb-csv-shell .tabulator-row {
   background-color: #1e1e2e;
   border-bottom: 1px solid rgba(69, 71, 90, 0.35);
 }
 
-.fb-csv-overlay .tabulator-row.tabulator-row-even {
+.fb-csv-shell .tabulator-row.tabulator-row-even {
   background-color: #181825;
 }
 
-.fb-csv-overlay .tabulator-row:hover {
+.fb-csv-shell .tabulator-row:hover {
   background-color: #313244 !important;
 }
 
-.fb-csv-overlay .tabulator-row .tabulator-cell {
+.fb-csv-shell .tabulator-row .tabulator-cell {
   border-right: 1px solid rgba(69, 71, 90, 0.28);
   padding: 5px 8px;
 }
 
-.fb-csv-overlay .tabulator-row .tabulator-cell.csv-row-num-cell {
+.fb-csv-shell .tabulator-row .tabulator-cell.csv-row-num-cell {
   background-color: #181825;
   color: #a6adc8;
 }

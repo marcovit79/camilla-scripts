@@ -1,0 +1,24 @@
+/* Enable vertical scrolling on the entire FileBrowser Quantum sidebar so
+ * .headline-card never squashes or hides .sidebar-links on short panels.
+ */
+nav#sidebar {
+  bottom: 0;
+  height: auto !important;
+  overflow-y: auto !important;
+  overflow-x: hidden;
+  padding-bottom: 1em;
+  scrollbar-width: thin;
+}
+
+nav#sidebar .sidebar-links.card {
+  order: -2;
+  height: auto !important;
+  flex-shrink: 0;
+  overflow: visible !important;
+  margin-bottom: 0.75em;
+}
+
+nav#sidebar .card.headline-card {
+  order: -1;
+  flex-shrink: 0;
+}

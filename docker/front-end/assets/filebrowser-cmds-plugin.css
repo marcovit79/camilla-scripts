@@ -127,6 +127,12 @@
   color: #11111b;
 }
 
+.fb-cmds-btn-help.is-active {
+  border-color: #cba6f7;
+  background: rgba(203, 166, 247, 0.16);
+  color: #cdd6f4;
+}
+
 .fb-cmds-filepath {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.76rem;
@@ -173,35 +179,84 @@
   color: #f38ba8;
 }
 
-/* Inline help bar (shared markup from renderScriptInlineHelp) */
-.fb-cmds-help-bar {
-  flex: 0 0 auto;
+/* Floating inline help overlay (shared markup from renderScriptInlineHelp) */
+.fb-cmds-shell .script-help-overlay {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  z-index: 12;
+  max-width: min(540px, calc(100% - 24px));
+  max-height: min(170px, 45%);
+  overflow-y: auto;
+  padding: 8px 11px;
+  background: rgba(38, 39, 56, 0.94);
+  backdrop-filter: blur(6px);
+  border: 1px solid #45475a;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font-size: 0.77rem;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.fb-cmds-shell .script-help-overlay.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.fb-cmds-shell .script-help-overlay-body {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 7px 12px;
-  background: #262738;
-  border-bottom: 1px solid #313244;
-  font-size: 0.77rem;
 }
 
-.fb-cmds-help-bar .script-help-idle,
-.fb-cmds-help-bar .hint-text {
+.fb-cmds-shell .script-help-dismiss {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
   color: #a6adc8;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
 }
 
-.fb-cmds-help-bar .script-help-unknown {
+.fb-cmds-shell .script-help-dismiss:hover {
+  background: #45475a;
+  color: #cdd6f4;
+}
+
+.fb-cmds-shell .script-help-overlay .script-help-idle,
+.fb-cmds-shell .script-help-overlay .hint-text {
+  color: #a6adc8;
+  padding-right: 20px;
+}
+
+.fb-cmds-shell .script-help-overlay .script-help-unknown {
   color: #f9e2af;
+  padding-right: 20px;
 }
 
-.fb-cmds-help-bar .script-help-head {
+.fb-cmds-shell .script-help-overlay .script-help-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  padding-right: 20px;
 }
 
-.fb-cmds-help-bar .script-help-cat {
+.fb-cmds-shell .script-help-overlay .script-help-cat {
   font-size: 0.68rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -212,17 +267,17 @@
   color: #a6adc8;
 }
 
-.fb-cmds-help-bar .script-help-desc {
+.fb-cmds-shell .script-help-overlay .script-help-desc {
   color: #a6adc8;
 }
 
-.fb-cmds-help-bar .script-help-params {
+.fb-cmds-shell .script-help-overlay .script-help-params {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
 }
 
-.fb-cmds-help-bar .script-param-chip {
+.fb-cmds-shell .script-help-overlay .script-param-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -234,30 +289,31 @@
   font-size: 0.73rem;
 }
 
-.fb-cmds-help-bar .script-param-chip code {
+.fb-cmds-shell .script-help-overlay .script-param-chip code {
   padding: 0;
   background: transparent;
   color: #f9e2af;
   font-size: 0.74rem;
 }
 
-.fb-cmds-help-bar .script-param-chip.is-used {
+.fb-cmds-shell .script-help-overlay .script-param-chip.is-used {
   border-color: rgba(166, 227, 161, 0.45);
 }
 
-.fb-cmds-help-bar .script-param-chip.is-active {
+.fb-cmds-shell .script-help-overlay .script-param-chip.is-active {
   border-color: #cba6f7;
   background: rgba(203, 166, 247, 0.14);
   color: #cdd6f4;
 }
 
-.fb-cmds-help-bar .script-help-active-param {
+.fb-cmds-shell .script-help-overlay .script-help-active-param {
   color: #cdd6f4;
   font-size: 0.75rem;
 }
 
 /* CodeMirror editor mount */
 .fb-cmds-editor-host {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;

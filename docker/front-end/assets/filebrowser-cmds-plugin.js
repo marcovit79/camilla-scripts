@@ -1,10 +1,10 @@
 import {
   applyScriptDiagnostics,
   createCommandScriptEditor,
+  createFloatingInlineHelp,
   getDateTemplateVars,
   getInlineHelpContext,
   renderScriptErrors,
-  renderScriptInlineHelp,
 } from "./script-editor.js";
 
 const SHELL_ID = "fb-cmds-shell";
@@ -288,6 +288,7 @@ class FileBrowserCmdsSession {
           <button class="fb-cmds-btn fb-cmds-btn-primary fb-cmds-btn-enqueue" type="button" title="Validate and enqueue all commands (Ctrl/Cmd+Shift+Enter)" disabled>Enqueue</button>
           <button class="fb-cmds-btn fb-cmds-btn-reload" type="button" title="Reload file content from disk">Reload</button>
           <button class="fb-cmds-btn fb-cmds-btn-raw" type="button" title="Switch to FileBrowser Quantum built-in Raw Editor">Raw Editor</button>
+          <button class="fb-cmds-btn fb-cmds-btn-help" type="button" aria-pressed="true" title="Toggle floating command help overlay">Help</button>
         </div>
         <div class="fb-cmds-toolbar-right">
           <span class="fb-cmds-filepath"></span>
@@ -295,7 +296,6 @@ class FileBrowserCmdsSession {
           <span class="fb-cmds-pill fb-cmds-pill-warn fb-cmds-status">Loading...</span>
         </div>
       </div>
-      <div class="script-help-bar fb-cmds-help-bar" aria-live="polite"></div>
       <div class="script-editor-host fb-cmds-editor-host"></div>
       <div class="script-errors-panel fb-cmds-errors-panel hidden" role="status" aria-live="polite"></div>
       <div class="script-footer-bar fb-cmds-footer-bar">
@@ -310,10 +310,10 @@ class FileBrowserCmdsSession {
     this.enqueueBtn = this.shell.querySelector(".fb-cmds-btn-enqueue");
     this.reloadBtn = this.shell.querySelector(".fb-cmds-btn-reload");
     this.rawBtn = this.shell.querySelector(".fb-cmds-btn-raw");
+    this.helpToggleBtn = this.shell.querySelector(".fb-cmds-btn-help");
     this.filePathEl = this.shell.querySelector(".fb-cmds-filepath");
     this.dirtyDot = this.shell.querySelector(".fb-cmds-dirty-dot");
     this.statusBadge = this.shell.querySelector(".fb-cmds-status");
-    this.helpBar = this.shell.querySelector(".fb-cmds-help-bar");
     this.editorHost = this.shell.querySelector(".fb-cmds-editor-host");
     this.errorsPanel = this.shell.querySelector(".fb-cmds-errors-panel");
 
@@ -340,10 +340,15 @@ class FileBrowserCmdsSession {
           this._setStatus("Saved", "fb-cmds-pill-ok");
         }
       },
-      onCursorContextChange: (ctx) => renderScriptInlineHelp(this.helpBar, ctx),
+      onCursorContextChange: (ctx) => this.floatingHelp?.update(ctx),
+      onEscape: () => (this.floatingHelp ? this.floatingHelp.dismiss() : false),
       onSaveShortcut: () => this.save(),
       onValidateShortcut: () => this.validate(),
       onEnqueueShortcut: () => this.enqueue(),
+    });
+
+    this.floatingHelp = createFloatingInlineHelp(this.editorHost, {
+      toggleBtn: this.helpToggleBtn,
     });
 
     this.saveBtn.addEventListener("click", () => this.save());
@@ -352,12 +357,12 @@ class FileBrowserCmdsSession {
     this.reloadBtn.addEventListener("click", () => this.reloadFromDisk());
     this.rawBtn.addEventListener("click", () => this._switchToRawEditor());
 
-    renderScriptInlineHelp(this.helpBar, getInlineHelpContext(this.view, cachedCatalog));
+    this.floatingHelp.update(getInlineHelpContext(this.view, cachedCatalog));
 
     // Fetch catalog and file content concurrently
     const catalogTask = ensureCommandCatalog().then(() => {
       if (!this.disposed && this.view) {
-        renderScriptInlineHelp(this.helpBar, getInlineHelpContext(this.view, cachedCatalog));
+        this.floatingHelp.update(getInlineHelpContext(this.view, cachedCatalog));
       }
     });
     const loadTask = this._loadContent(false);
@@ -408,7 +413,7 @@ class FileBrowserCmdsSession {
       this._updateDirty(false);
       applyScriptDiagnostics(this.view, []);
       renderScriptErrors(this.errorsPanel, [], this.view);
-      renderScriptInlineHelp(this.helpBar, getInlineHelpContext(this.view, cachedCatalog));
+      this.floatingHelp?.update(getInlineHelpContext(this.view, cachedCatalog));
       this._setStatus("Loaded", "fb-cmds-pill-muted");
       if (showSuccessToast) {
         showToast(`Reloaded ${this.desc.name} from disk.`);
@@ -557,6 +562,10 @@ class FileBrowserCmdsSession {
 
   dispose() {
     this.disposed = true;
+    if (this.floatingHelp) {
+      this.floatingHelp.dispose();
+      this.floatingHelp = null;
+    }
     if (this.view) {
       try {
         this.view.destroy();

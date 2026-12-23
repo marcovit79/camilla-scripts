@@ -4,15 +4,23 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>mex-puppet Control Panel</title>
-  <link rel="stylesheet" href="/assets/vendor/tabulator.min.css">
   <link rel="stylesheet" href="/assets/control.css">
 </head>
 <body>
   <header class="topbar" role="banner">
     <div class="topbar-section topbar-brand">
-      <a class="brand" href="/">mex-puppet</a>
+      <a class="brand" href="/">Mex Studio</a>
       <span id="ws-badge" class="pill pill-warn">WS: Connecting...</span>
       <span id="health-badge" class="pill pill-muted">Health: Checking...</span>
+
+      <nav class="topbar-links" aria-label="External Services">
+        <a href="/vnc.html?autoconnect=true" target="_blank" rel="noopener">noVNC</a>
+        <a href="/files/" target="_blank" rel="noopener">Files</a>
+        <a href="/webdav/download/" target="_blank" rel="noopener">WebDAV</a>
+        <a href="/webdav/tmp/" target="_blank" rel="noopener">Tmp</a>
+        <a id="duckdb-link" href="http://duckdb.localhost:8080/" target="_blank" rel="noopener">DuckDB</a>
+        <a id="dash-link" href="http://dash.localhost:8080/?api=http" target="_blank" rel="noopener">Dash</a>
+      </nav>
     </div>
 
     <div class="topbar-section layout-toolbar" role="toolbar" aria-label="Tab and Panel Layout Builder">
@@ -41,10 +49,6 @@
           <span class="panel-dot" aria-hidden="true"></span>
           <span>Files</span>
         </button>
-        <button class="tool-btn panel-toggle-btn" type="button" data-panel-key="csv" title="Open or focus CSV Viewer spreadsheet panel">
-          <span class="panel-dot" aria-hidden="true"></span>
-          <span>CSV</span>
-        </button>
         <button class="tool-btn panel-toggle-btn" type="button" data-panel-key="scheduler" title="Open or focus APScheduler configuration panel">
           <span class="panel-dot" aria-hidden="true"></span>
           <span>Scheduler</span>
@@ -53,36 +57,52 @@
 
       <span class="toolbar-sep" aria-hidden="true"></span>
 
-      <div class="toolbar-group" aria-label="Placement Mode">
-        <label class="toolbar-select-wrap" title="Where newly opened panels are placed relative to the active group">
-          <span class="toolbar-label">Add</span>
-          <select id="placement-select" class="toolbar-select">
-            <option value="right">Split Right</option>
-            <option value="below">Split Below</option>
-            <option value="within">As Tab</option>
-            <option value="left">Split Left</option>
-            <option value="above">Split Above</option>
-            <option value="floating">Floating</option>
-            <option value="edge-left">Left Edge (Collapsed)</option>
-            <option value="edge-right">Right Edge (Collapsed)</option>
-            <option value="edge-bottom">Bottom Edge (Collapsed)</option>
-          </select>
-        </label>
-        <label class="toolbar-select-wrap" title="Move active panel into a collapsed edge sidebar">
-          <select id="dock-edge-select" class="toolbar-select" aria-label="Dock active panel to edge">
-            <option value="" selected disabled>Dock Edge...</option>
-            <option value="left">Left Edge (Collapsed)</option>
-            <option value="right">Right Edge (Collapsed)</option>
-            <option value="bottom">Bottom Edge (Collapsed)</option>
-          </select>
-        </label>
-        <button id="float-active-btn" class="tool-btn" type="button" title="Pop active panel into a floating window">Float</button>
-        <button id="maximize-active-btn" class="tool-btn" type="button" title="Maximize or restore active panel group">Maximize</button>
+      <div class="toolbar-group" aria-label="Active Panel Controls">
+        <button id="dock-left-btn" class="tool-btn tool-icon-btn dock-edge-btn" type="button" data-dock-edge="left" title="Dock active panel to left edge (collapsed)" aria-label="Dock active panel to left edge (collapsed)">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="3" width="3.5" height="10" rx="0.5" fill="currentColor" fill-opacity="0.35" stroke="none"></rect>
+            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5"></rect>
+            <line x1="6" y1="2.5" x2="6" y2="13.5"></line>
+          </svg>
+        </button>
+        <button id="dock-bottom-btn" class="tool-btn tool-icon-btn dock-edge-btn" type="button" data-dock-edge="bottom" title="Dock active panel to bottom edge (collapsed)" aria-label="Dock active panel to bottom edge (collapsed)">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="10" width="12" height="3" rx="0.5" fill="currentColor" fill-opacity="0.35" stroke="none"></rect>
+            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5"></rect>
+            <line x1="1.5" y1="9.5" x2="14.5" y2="9.5"></line>
+          </svg>
+        </button>
+        <button id="dock-right-btn" class="tool-btn tool-icon-btn dock-edge-btn" type="button" data-dock-edge="right" title="Dock active panel to right edge (collapsed)" aria-label="Dock active panel to right edge (collapsed)">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="10.5" y="3" width="3.5" height="10" rx="0.5" fill="currentColor" fill-opacity="0.35" stroke="none"></rect>
+            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5"></rect>
+            <line x1="10" y1="2.5" x2="10" y2="13.5"></line>
+          </svg>
+        </button>
+        <button id="float-active-btn" class="tool-btn tool-icon-btn" type="button" title="Pop active panel into a floating window" aria-label="Pop active panel into a floating window">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 3.5H3a1.5 1.5 0 0 0-1.5 1.5v7.5A1.5 1.5 0 0 0 3 14h7.5A1.5 1.5 0 0 0 12 12.5V8.5"></path>
+            <path d="M9.5 2H14v4.5"></path>
+            <line x1="14" y1="2" x2="8" y2="8"></line>
+          </svg>
+        </button>
+        <button id="maximize-active-btn" class="tool-btn tool-icon-btn" type="button" title="Maximize active panel group" aria-label="Maximize active panel group">
+          <svg class="icon-maximize" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9.5 2.5H13.5V6.5"></path>
+            <line x1="13.5" y1="2.5" x2="9" y2="7"></line>
+            <path d="M6.5 13.5H2.5V9.5"></path>
+            <line x1="2.5" y1="13.5" x2="7" y2="9"></line>
+          </svg>
+          <svg class="icon-restore" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13 6.5H9.5V3"></path>
+            <line x1="9.5" y1="6.5" x2="14" y2="2"></line>
+            <path d="M3 9.5H6.5V13"></path>
+            <line x1="6.5" y1="9.5" x2="2" y2="14"></line>
+          </svg>
+        </button>
       </div>
 
-      <span class="toolbar-sep" aria-hidden="true"></span>
-
-      <div class="toolbar-group" aria-label="Layout Presets">
+      <div class="toolbar-group layout-presets-group" aria-label="Layout Presets">
         <label class="toolbar-select-wrap" title="Apply a tab and panel layout preset">
           <span class="toolbar-label">Layout</span>
           <select id="preset-select" class="toolbar-select">
@@ -98,19 +118,12 @@
         <button id="clear-layout-btn" class="tool-btn tool-btn-danger" type="button" title="Close all panels to build a custom layout from scratch">Clear</button>
       </div>
     </div>
-
-    <nav class="topbar-section topbar-links" aria-label="External Services">
-      <a href="/files/" target="_blank" rel="noopener">Files</a>
-      <a href="/webdav/download/" target="_blank" rel="noopener">WebDAV</a>
-      <a href="/webdav/tmp/" target="_blank" rel="noopener">Tmp</a>
-      <a id="duckdb-link" href="http://duckdb.localhost:8080/" target="_blank" rel="noopener">DuckDB</a>
-      <a id="dash-link" href="http://dash.localhost:8080/?api=http" target="_blank" rel="noopener">Dash</a>
-    </nav>
   </header>
 
   <main id="dockview-root" class="dockview-host"></main>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
+  <script src="/config.js"></script>
   <script src="/assets/vendor/dockview-core.min.js"></script>
   <script type="module" src="/assets/control.js"></script>
 </body>

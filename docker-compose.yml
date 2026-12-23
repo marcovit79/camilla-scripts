@@ -5,6 +5,8 @@ services:
       dockerfile: docker/front-end/Dockerfile
     ports:
       - "${BIND_HOST:-127.0.0.1}:8080:6080"
+    environment:
+      - NEW_PANELS_PLACEMENT_MODE=${NEW_PANELS_PLACEMENT_MODE:-right}
     volumes:
       - mex_puppet_files:/app/files
     depends_on:

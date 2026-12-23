@@ -70,6 +70,10 @@ class ClearQueueResponse(BaseModel):
   cancelled_count: int
 
 
+class ClearHistoryResponse(BaseModel):
+  cleared_count: int
+
+
 class LogsResponse(BaseModel):
   logs: list[LogEvent]
 

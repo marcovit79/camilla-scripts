@@ -93,7 +93,6 @@ export class ControlStore {
       loading: true,
       error: null,
     };
-    this.activeCsvFile = null;
     this.schedulesState = {
       timezone: "Europe/Rome",
       config_path: "",
@@ -128,15 +127,6 @@ export class ControlStore {
 
   notify(message, isError = false) {
     this._emit("feedback", { message, isError });
-  }
-
-  openCsvFile(fileDescriptor) {
-    if (!fileDescriptor) return;
-    this.activeCsvFile = {
-      ...fileDescriptor,
-      _openedAt: Date.now(),
-    };
-    this._emit("open_csv", this.activeCsvFile);
   }
 
   isWsOpen() {
@@ -184,6 +174,19 @@ export class ControlStore {
       this.notify(`Cleared ${data.cancelled_count ?? 0} queued command(s)`);
     } catch (err) {
       this.notify(`Clear queue failed: ${err.message}`, true);
+    }
+  }
+
+  async clearHistory() {
+    try {
+      const res = await fetch("/api/queue/history", { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || `HTTP ${res.status}`);
+      }
+      this.notify(`Cleared ${data.cleared_count ?? 0} history item(s)`);
+    } catch (err) {
+      this.notify(`Clear history failed: ${err.message}`, true);
     }
   }
 

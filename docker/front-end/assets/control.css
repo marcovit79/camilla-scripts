@@ -63,10 +63,9 @@ code {
 .topbar {
   flex: 0 0 auto;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   padding: 7px 14px;
   background: var(--mantle);
   border-bottom: 1px solid var(--surface);
@@ -78,6 +77,10 @@ code {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.topbar-brand {
+  width: 100%;
 }
 
 .brand {
@@ -93,7 +96,14 @@ code {
 }
 
 .layout-toolbar {
+  width: 100%;
   gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--surface);
+}
+
+.layout-presets-group {
+  margin-left: auto;
 }
 
 .toolbar-group {
@@ -146,6 +156,28 @@ code {
   color: var(--red);
 }
 
+.tool-icon-btn {
+  padding: 4px 6px;
+  min-width: 28px;
+  height: 27px;
+  justify-content: center;
+}
+
+.tool-icon-btn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.tool-icon-btn.is-active .icon-maximize {
+  display: none;
+}
+
+.tool-icon-btn:not(.is-active) .icon-restore {
+  display: none;
+}
+
 .panel-dot {
   width: 7px;
   height: 7px;
@@ -185,6 +217,10 @@ code {
 }
 
 .topbar-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-left: auto;
   gap: 12px;
   font-size: 0.82rem;
 }
@@ -833,23 +869,77 @@ input[type="date"] {
   gap: 6px;
 }
 
-.script-help-bar {
-  flex: 0 0 auto;
+.script-help-toggle-btn.is-active {
+  background: rgba(203, 166, 247, 0.18);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--mauve);
+}
+
+.script-help-overlay {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  z-index: 12;
+  max-width: min(520px, calc(100% - 24px));
+  max-height: min(170px, 45%);
+  overflow-y: auto;
+  padding: 8px 11px;
+  background: rgba(38, 39, 56, 0.94);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--overlay);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font-size: 0.77rem;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.script-help-overlay.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.script-help-overlay-body {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 7px 10px;
-  background: var(--surface-alt);
-  border-bottom: 1px solid var(--surface);
-  font-size: 0.77rem;
+}
+
+.script-help-dismiss {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--subtext);
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.script-help-dismiss:hover {
+  background: var(--overlay);
+  color: var(--text);
 }
 
 .script-help-idle {
   color: var(--subtext);
+  padding-right: 20px;
 }
 
 .script-help-unknown {
   color: var(--yellow);
+  padding-right: 20px;
 }
 
 .script-help-head {
@@ -857,6 +947,7 @@ input[type="date"] {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  padding-right: 20px;
 }
 
 .script-help-cat {
@@ -915,6 +1006,7 @@ input[type="date"] {
 }
 
 .script-editor-host {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
@@ -1032,245 +1124,6 @@ input[type="date"] {
 
 .cm-help-meta {
   font-size: 0.73rem;
-  color: var(--subtext);
-}
-
-/* CSV Spreadsheet Viewer Panel (PapaParse + Tabulator) */
-.csv-toolbar-group {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.csv-local-label {
-  margin: 0;
-}
-
-.csv-search-input {
-  width: 170px;
-  padding: 3px 8px !important;
-  font-size: 0.78rem !important;
-}
-
-.csv-delim-select {
-  padding: 2px 5px;
-  font-size: 0.75rem;
-}
-
-.csv-browse-btn.is-active,
-.csv-src-btn.is-active {
-  background: rgba(203, 166, 247, 0.22);
-  color: var(--text);
-  outline: 1px solid var(--mauve);
-}
-
-.csv-formula-bar {
-  flex: 0 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 10px;
-  background: var(--surface-alt);
-  border-bottom: 1px solid var(--surface);
-  font-size: 0.77rem;
-}
-
-.csv-file-label {
-  color: var(--text);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
-}
-
-.csv-cell-preview {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.csv-cell-val {
-  color: var(--green);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.77rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 360px;
-}
-
-.csv-workspace {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  overflow: hidden;
-  background: var(--crust);
-}
-
-.csv-browser-drawer {
-  flex: 0 0 250px;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: var(--mantle);
-  border-right: 1px solid var(--surface);
-}
-
-.csv-browser-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--surface);
-}
-
-.csv-source-tabs {
-  display: inline-flex;
-  gap: 4px;
-}
-
-.csv-browser-path {
-  padding: 5px 8px;
-  font-size: 0.74rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  color: var(--blue);
-  background: var(--bg);
-  border-bottom: 1px solid var(--surface);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.csv-browser-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.csv-browser-item {
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  padding: 5px 7px;
-  font-size: 0.77rem;
-  color: var(--text);
-  cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.csv-browser-item:hover {
-  background: var(--surface);
-  border-color: var(--overlay);
-}
-
-.csv-browser-dir {
-  color: var(--yellow);
-  font-weight: 600;
-}
-
-.csv-table-host {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.csv-tabulator-mount {
-  flex: 1 1 auto;
-  min-height: 0;
-  width: 100%;
-}
-
-.csv-empty-placeholder {
-  margin: auto;
-  padding: 20px;
-  text-align: center;
-  max-width: 420px;
-  font-size: 0.83rem;
-  color: var(--subtext);
-}
-
-.csv-status-bar {
-  flex: 0 0 auto;
-  padding: 5px 10px;
-  background: var(--mantle);
-  border-top: 1px solid var(--surface);
-}
-
-/* Catppuccin Mocha overrides for Tabulator */
-.csv-panel .tabulator {
-  background-color: var(--crust);
-  border: none;
-  font-size: 0.8rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-
-.csv-panel .tabulator .tabulator-header {
-  background-color: var(--mantle);
-  border-bottom: 1px solid var(--overlay);
-  color: var(--text);
-}
-
-.csv-panel .tabulator .tabulator-header .tabulator-col {
-  background-color: var(--mantle);
-  border-right: 1px solid var(--surface);
-}
-
-.csv-panel .tabulator .tabulator-header .tabulator-col.tabulator-sortable:hover {
-  background-color: var(--surface);
-}
-
-.csv-panel .tabulator .tabulator-header .tabulator-col .tabulator-header-filter input {
-  background: var(--crust);
-  color: var(--text);
-  border: 1px solid var(--overlay);
-  border-radius: 4px;
-  padding: 2px 5px;
-  font-size: 0.74rem;
-}
-
-.csv-panel .tabulator .tabulator-tableholder .tabulator-table {
-  background-color: var(--crust);
-  color: var(--text);
-}
-
-.csv-panel .tabulator-row {
-  background-color: var(--bg);
-  border-bottom: 1px solid rgba(69, 71, 90, 0.35);
-}
-
-.csv-panel .tabulator-row.tabulator-row-even {
-  background-color: var(--mantle);
-}
-
-.csv-panel .tabulator-row:hover {
-  background-color: var(--surface) !important;
-}
-
-.csv-panel .tabulator-row .tabulator-cell {
-  border-right: 1px solid rgba(69, 71, 90, 0.28);
-  padding: 5px 8px;
-}
-
-.csv-panel .tabulator-row .tabulator-cell.csv-row-num-cell {
-  background-color: var(--mantle);
   color: var(--subtext);
 }
 

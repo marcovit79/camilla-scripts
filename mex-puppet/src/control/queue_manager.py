@@ -304,6 +304,18 @@ class CommandQueueManager:
     cancelled_ids, _ = self.clear_pending_count(0)
     return cancelled_ids
 
+  def clear_history(self) -> int:
+    snap: QueueSnapshot | None = None
+    with self._lock:
+      cleared_count = len(self._history)
+      if cleared_count > 0:
+        self._history.clear()
+        snap = self._snapshot_unlocked()
+
+    if snap is not None:
+      self._broadcast_queue_update(snap)
+    return cleared_count
+
   def _worker_loop(self) -> None:
     while True:
       with self._cond:

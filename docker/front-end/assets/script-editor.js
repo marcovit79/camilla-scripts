@@ -822,12 +822,139 @@ export function renderScriptInlineHelp(container, ctx) {
   }
 }
 
+const FLOATING_HELP_ENABLED_KEY = "mex_puppet_script_inline_help_v1";
+
+function loadFloatingHelpEnabled() {
+  try {
+    const raw = localStorage.getItem(FLOATING_HELP_ENABLED_KEY);
+    return raw === null ? true : raw === "true";
+  } catch {
+    return true;
+  }
+}
+
+function saveFloatingHelpEnabled(enabled) {
+  try {
+    localStorage.setItem(FLOATING_HELP_ENABLED_KEY, enabled ? "true" : "false");
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function buildInlineHelpContextKey(ctx) {
+  if (!ctx || ctx.mode === "idle") return "idle";
+  if (ctx.mode === "unknown") return `unknown:${ctx.commandName || ""}`;
+  const used = ctx.usedParamNames ? [...ctx.usedParamNames].sort().join(",") : "";
+  return `command:${ctx.command?.name || ""}|${ctx.activeParamName || ""}|${used}`;
+}
+
+export function createFloatingInlineHelp(editorHost, { toggleBtn = null } = {}) {
+  const overlay = document.createElement("div");
+  overlay.className = "script-help-overlay";
+  overlay.setAttribute("role", "region");
+  overlay.setAttribute("aria-label", "Command inline help");
+  overlay.setAttribute("aria-live", "polite");
+
+  const dismissBtn = document.createElement("button");
+  dismissBtn.type = "button";
+  dismissBtn.className = "script-help-dismiss";
+  dismissBtn.title = "Dismiss help for this line (Esc)";
+  dismissBtn.setAttribute("aria-label", "Dismiss inline help");
+  dismissBtn.innerHTML = "&times;";
+
+  const body = document.createElement("div");
+  body.className = "script-help-overlay-body";
+
+  overlay.append(dismissBtn, body);
+  editorHost.append(overlay);
+
+  let enabled = loadFloatingHelpEnabled();
+  let lastCtx = null;
+  let lastKey = null;
+  let dismissedLine = null;
+  let visible = false;
+
+  const syncToggleBtn = () => {
+    if (!toggleBtn) return;
+    toggleBtn.classList.toggle("is-active", enabled);
+    toggleBtn.setAttribute("aria-pressed", enabled ? "true" : "false");
+    toggleBtn.title = enabled
+      ? "Hide floating command help overlay"
+      : "Show floating command help overlay";
+  };
+
+  const applyVisibility = () => {
+    const hasContent = Boolean(lastCtx && lastCtx.mode !== "idle");
+    const isDismissed =
+      dismissedLine !== null && lastCtx && lastCtx.lineNumber === dismissedLine;
+    const shouldShow = enabled && hasContent && !isDismissed;
+    visible = shouldShow;
+    overlay.classList.toggle("is-visible", shouldShow);
+    overlay.setAttribute("aria-hidden", shouldShow ? "false" : "true");
+  };
+
+  const update = (ctx) => {
+    if (ctx && dismissedLine !== null && ctx.lineNumber !== dismissedLine) {
+      dismissedLine = null;
+    }
+    lastCtx = ctx || null;
+    const key = buildInlineHelpContextKey(lastCtx);
+    if (key !== lastKey) {
+      lastKey = key;
+      if (lastCtx && lastCtx.mode !== "idle") {
+        renderScriptInlineHelp(body, lastCtx);
+      }
+    }
+    applyVisibility();
+  };
+
+  const dismiss = () => {
+    if (!visible) return false;
+    dismissedLine = lastCtx ? lastCtx.lineNumber : -1;
+    applyVisibility();
+    return true;
+  };
+
+  dismissBtn.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+  });
+  dismissBtn.addEventListener("click", () => {
+    dismiss();
+  });
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener("click", () => {
+      enabled = !enabled;
+      saveFloatingHelpEnabled(enabled);
+      if (enabled) {
+        dismissedLine = null;
+      }
+      syncToggleBtn();
+      applyVisibility();
+    });
+    syncToggleBtn();
+  }
+
+  applyVisibility();
+
+  return {
+    element: overlay,
+    update,
+    dismiss,
+    isVisible: () => visible,
+    dispose() {
+      overlay.remove();
+    },
+  };
+}
+
 export function createCommandScriptEditor({
   parent,
   initialDoc = "",
   getCatalog,
   onDocChange,
   onCursorContextChange,
+  onEscape,
   onSaveShortcut,
   onValidateShortcut,
   onEnqueueShortcut,
@@ -888,6 +1015,14 @@ export function createCommandScriptEditor({
     keymap.of([
       ...customKeyBindings,
       ...completionKeymap,
+      ...(onEscape
+        ? [
+            {
+              key: "Escape",
+              run: () => Boolean(onEscape()),
+            },
+          ]
+        : []),
       ...defaultKeymap,
       ...historyKeymap,
     ]),

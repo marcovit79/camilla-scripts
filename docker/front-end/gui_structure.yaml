@@ -1,0 +1,223 @@
+# Visual structure specification for the mex-puppet Web Control Panel GUI.
+# Source of truth: docker/front-end/index.html, assets/control.css, assets/control.js, assets/panels.js
+# Edit this file to propose changes to the layout, especially the header toolbar.
+
+app:
+  title: "mex-puppet Control Panel"
+  theme: "Catppuccin Mocha (dark)"
+  viewport_layout: "vertical-flex (full viewport, no page scroll)"
+  regions:
+    - header_toolbar
+    - workspace
+    - overlays
+
+# ==============================================================================
+# 1. HEADER TOOLBAR (<header class="topbar">)
+# ==============================================================================
+header_toolbar:
+  element: "header.topbar"
+  layout:
+    direction: column
+    align: stretch
+    rows: 2
+    position: "fixed top (flex: 0 0 auto, z-index: 20)"
+  sections:
+    # --------------------------------------------------------------------------
+    # Row 1: Brand, Live Status (Left) & External Service Links (Right)
+    # --------------------------------------------------------------------------
+    - id: topbar-brand
+      row: 1
+      width: "100%"
+      layout: "row, wrap, align-center"
+      items:
+        - type: link
+          id: brand
+          label: "Mex Studio"
+          href: "/"
+          style: "bold brand title"
+
+        - type: status_pill
+          id: ws-badge
+          default_label: "WS: Connecting..."
+          states:
+            connecting: { label: "WS: Connecting...", color: yellow }
+            connected: { label: "WS: Connected", color: green }
+            reconnecting: { label: "WS: Reconnecting...", color: red }
+
+        - type: status_pill
+          id: health-badge
+          default_label: "Health: Checking..."
+          states:
+            checking: { label: "Health: Checking...", color: muted }
+            ok: { label: "Health: OK (Firefox OK|Down)", color: green }
+            degraded: { label: "Health: <STATUS> (Firefox OK|Down)", color: yellow }
+            unreachable: { label: "Health: Unreachable", color: red }
+
+        - type: nav_group
+          id: topbar-links
+          position: right # margin-left: auto (pinned to right edge of viewport)
+          aria_label: "External Services"
+          items:
+            - { type: external_link, label: "noVNC",  href: "/vnc.html?autoconnect=true" }
+            - { type: external_link, label: "Files",  href: "/files/" }
+            - { type: external_link, label: "WebDAV", href: "/webdav/download/" }
+            - { type: external_link, label: "Tmp",    href: "/webdav/tmp/" }
+            - { type: external_link, id: duckdb-link, label: "DuckDB", href: "http://duckdb.localhost:<port>/" }
+            - { type: external_link, id: dash-link,   label: "Dash",   href: "http://dash.localhost:<port>/?api=http" }
+
+    # --------------------------------------------------------------------------
+    # Row 2: Tab & Panel Layout Builder Toolbar
+    # --------------------------------------------------------------------------
+    - id: layout-toolbar
+      row: 2
+      width: "100%"
+      divider_top: true
+      aria_label: "Tab and Panel Layout Builder"
+      layout: "row, wrap, align-center"
+      groups:
+        # Group 1: Panel open / focus toggle buttons
+        - id: panels
+          aria_label: "Panels"
+          behavior: "Click to open panel (using NEW_PANELS_PLACEMENT_MODE, default 'right') or focus it if already open"
+          dot_indicator:
+            closed: "muted gray dot"
+            open: "green dot (.is-open)"
+            active: "mauve dot + mauve highlight (.is-active)"
+          items:
+            - { type: panel_toggle, panel_key: commands,  label: "Commands",  tooltip: "Open or focus Enqueue Commands panel" }
+            - { type: panel_toggle, panel_key: queue,     label: "Queue",     tooltip: "Open or focus Queue & Status panel" }
+            - { type: panel_toggle, panel_key: logs,      label: "Logs",      tooltip: "Open or focus Live Logs panel" }
+            - { type: panel_toggle, panel_key: novnc,     label: "noVNC",     tooltip: "Open or focus noVNC panel" }
+            - { type: panel_toggle, panel_key: script,    label: "Script",    tooltip: "Open or focus Command Script editor panel" }
+            - { type: panel_toggle, panel_key: files,     label: "Files",     tooltip: "Open or focus FileBrowser panel" }
+            - { type: panel_toggle, panel_key: scheduler, label: "Scheduler", tooltip: "Open or focus APScheduler configuration panel" }
+
+        - type: separator
+
+        # Group 2: Active Panel Window Controls (Icon Buttons)
+        - id: active-panel-controls
+          aria_label: "Active Panel Controls"
+          items:
+            - type: icon_button
+              id: dock-left-btn
+              icon: "dock-left-sidebar"
+              tooltip: "Dock active panel to left edge (collapsed)"
+              disabled_when: "no active panel"
+
+            - type: icon_button
+              id: dock-bottom-btn
+              icon: "dock-bottom-panel"
+              tooltip: "Dock active panel to bottom edge (collapsed)"
+              disabled_when: "no active panel"
+
+            - type: icon_button
+              id: dock-right-btn
+              icon: "dock-right-sidebar"
+              tooltip: "Dock active panel to right edge (collapsed)"
+              disabled_when: "no active panel"
+
+            - type: icon_button
+              id: float-active-btn
+              icon: "pop-out-window"
+              tooltip: "Pop active panel into a floating window"
+              disabled_when: "no active panel"
+
+            - type: icon_button
+              id: maximize-active-btn
+              icon: "expand-diagonal"
+              active_icon: "collapse-diagonal"
+              tooltip: "Maximize active panel group"
+              active_tooltip: "Restore maximized panel group"
+              disabled_when: "no active panel and no maximized group"
+              highlights_when: "a group is maximized (.is-active)"
+
+        # Group 3: Layout Presets & Reset/Clear (Right)
+        - id: layout-presets
+          position: right # margin-left: auto (pinned to right edge of viewport)
+          aria_label: "Layout Presets"
+          items:
+            - type: action_select
+              id: preset-select
+              label: "Layout"
+              placeholder: "Presets..."
+              tooltip: "Apply a tab and panel layout preset"
+              resets_to_placeholder_after_select: true
+              options:
+                - { value: default,         label: "Default Workspace" }
+                - { value: grid,            label: "2×2 Grid" }
+                - { value: tabs-novnc,      label: "Tabs + noVNC" }
+                - { value: edge-left-novnc, label: "Left Collapsed + noVNC" }
+                - { value: all-tabs,        label: "Single Tab Group" }
+
+            - type: button
+              id: reset-layout-btn
+              label: "Reset"
+              tooltip: "Reset to default layout"
+
+            - type: button
+              id: clear-layout-btn
+              label: "Clear"
+              variant: danger
+              tooltip: "Close all panels to build a custom layout from scratch"
+
+# ==============================================================================
+# 2. MAIN WORKSPACE (<main id="dockview-root">)
+# ==============================================================================
+workspace:
+  engine: "dockview-core (themeCatppuccinMochaSpaced)"
+  persistence: "localStorage (mex_puppet_dockview_layout_v1)"
+  new_panel_placement:
+    env_var: "NEW_PANELS_PLACEMENT_MODE"
+    runtime_config_endpoint: "/config.js (window.__FRONTEND_CONFIG__.newPanelsPlacementMode)"
+    default: "right"
+    allowed_values:
+      - { value: right,       label: "Split Right" }
+      - { value: below,       label: "Split Below" }
+      - { value: within,      label: "As Tab" }
+      - { value: left,        label: "Split Left" }
+      - { value: above,       label: "Split Above" }
+      - { value: floating,    label: "Floating" }
+      - { value: edge-left,   label: "Left Edge (Collapsed)" }
+      - { value: edge-right,  label: "Right Edge (Collapsed)" }
+      - { value: edge-bottom, label: "Bottom Edge (Collapsed)" }
+  capabilities:
+    - split_panes
+    - tabbed_groups
+    - floating_windows
+    - edge_docking: [left, right, bottom] # auto-hide & auto-reveal
+    - maximize_group
+
+  default_layout:
+    description: "Top row: 3 columns (Commands 33% | Queue 30% | noVNC 37%); Bottom row: full-width Logs (~27% height)"
+
+  presets:
+    default:         "Top [Commands | Queue | noVNC], Bottom [Logs]"
+    grid:            "2×2 Grid: Top [Commands | noVNC], Bottom [Queue | Logs]"
+    tabs-novnc:      "Left 42% tabs [Commands, Queue, Logs] | Right 58% [noVNC]"
+    edge-left-novnc: "Center [noVNC], Left collapsed edge [Commands, Queue], Bottom collapsed edge [Logs]"
+    all-tabs:        "Single tab group [Commands, Queue, Logs, noVNC]"
+
+  empty_watermark:
+    title: "Workspace Empty"
+    actions:
+      - quick_add_buttons: [commands, queue, logs, novnc, script, files, scheduler]
+      - primary_action: "Restore Default Layout"
+
+  panels:
+    - { key: commands,  tab_title: "Enqueue Commands", summary: "Dynamic command catalog grouped by category, Advanced toggle, Refresh" }
+    - { key: queue,     tab_title: "Queue & Status",   summary: "Active job, FIFO pending queue, collapsible history, cancel/clear queue & clear history actions" }
+    - { key: logs,      tab_title: "Live Logs",        summary: "Real-time WebSocket log stream with level filters and clear/autoscroll" }
+    - { key: novnc,     tab_title: "noVNC",            summary: "Embedded noVNC remote desktop iframe + quick controls" }
+    - { key: script,    tab_title: "Command Script",   summary: "CodeMirror .cmds script editor, inline help, validation & run/save" }
+    - { key: files,     tab_title: "Files",            summary: "Embedded FileBrowser Quantum iframe with inline CSV & script editors" }
+    - { key: scheduler, tab_title: "Scheduler",        summary: "APScheduler job viewer & YAML schedule editor" }
+
+# ==============================================================================
+# 3. OVERLAYS
+# ==============================================================================
+overlays:
+  - id: toast-container
+    position: "bottom-right floating overlay"
+    max_visible: 4
+    auto_dismiss_ms: 4500
+    variants: [ok, error]
