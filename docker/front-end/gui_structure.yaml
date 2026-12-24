@@ -92,73 +92,29 @@ header_toolbar:
             - { type: panel_toggle, panel_key: files,     label: "Files",     tooltip: "Open or focus FileBrowser panel" }
             - { type: panel_toggle, panel_key: scheduler, label: "Scheduler", tooltip: "Open or focus APScheduler configuration panel" }
 
-        - type: separator
-
-        # Group 2: Active Panel Window Controls (Icon Buttons)
-        - id: active-panel-controls
-          aria_label: "Active Panel Controls"
-          items:
-            - type: icon_button
-              id: dock-left-btn
-              icon: "dock-left-sidebar"
-              tooltip: "Dock active panel to left edge (collapsed)"
-              disabled_when: "no active panel"
-
-            - type: icon_button
-              id: dock-bottom-btn
-              icon: "dock-bottom-panel"
-              tooltip: "Dock active panel to bottom edge (collapsed)"
-              disabled_when: "no active panel"
-
-            - type: icon_button
-              id: dock-right-btn
-              icon: "dock-right-sidebar"
-              tooltip: "Dock active panel to right edge (collapsed)"
-              disabled_when: "no active panel"
-
-            - type: icon_button
-              id: float-active-btn
-              icon: "pop-out-window"
-              tooltip: "Pop active panel into a floating window"
-              disabled_when: "no active panel"
-
-            - type: icon_button
-              id: maximize-active-btn
-              icon: "expand-diagonal"
-              active_icon: "collapse-diagonal"
-              tooltip: "Maximize active panel group"
-              active_tooltip: "Restore maximized panel group"
-              disabled_when: "no active panel and no maximized group"
-              highlights_when: "a group is maximized (.is-active)"
-
-        # Group 3: Layout Presets & Reset/Clear (Right)
+        # Group 2: User Layout Presets & Reset (Right)
         - id: layout-presets
           position: right # margin-left: auto (pinned to right edge of viewport)
           aria_label: "Layout Presets"
           items:
-            - type: action_select
-              id: preset-select
+            - type: combobox
+              id: preset-combobox
+              input_id: preset-name-input
               label: "Layout"
-              placeholder: "Presets..."
-              tooltip: "Apply a tab and panel layout preset"
-              resets_to_placeholder_after_select: true
-              options:
-                - { value: default,         label: "Default Workspace" }
-                - { value: grid,            label: "2×2 Grid" }
-                - { value: tabs-novnc,      label: "Tabs + noVNC" }
-                - { value: edge-left-novnc, label: "Left Collapsed + noVNC" }
-                - { value: all-tabs,        label: "Single Tab Group" }
+              placeholder: "Preset name..."
+              storage: "localStorage (mex_puppet_custom_presets_v1)"
+              dropdown_behavior: "Click arrow to browse saved presets; click a preset to load, or click × to delete it"
+
+            - type: button
+              id: save-preset-btn
+              label: "Save"
+              create_label: "Create"
+              behavior: "Disabled when empty; shows 'Save' to overwrite an existing preset or 'Create' (green) when typing a non-existing preset name"
 
             - type: button
               id: reset-layout-btn
               label: "Reset"
-              tooltip: "Reset to default layout"
-
-            - type: button
-              id: clear-layout-btn
-              label: "Clear"
-              variant: danger
-              tooltip: "Close all panels to build a custom layout from scratch"
+              tooltip: "Reload current preset or clear all panels if no preset is selected"
 
 # ==============================================================================
 # 2. MAIN WORKSPACE (<main id="dockview-root">)
@@ -190,12 +146,26 @@ workspace:
   default_layout:
     description: "Top row: 3 columns (Commands 33% | Queue 30% | noVNC 37%); Bottom row: full-width Logs (~27% height)"
 
-  presets:
-    default:         "Top [Commands | Queue | noVNC], Bottom [Logs]"
-    grid:            "2×2 Grid: Top [Commands | noVNC], Bottom [Queue | Logs]"
-    tabs-novnc:      "Left 42% tabs [Commands, Queue, Logs] | Right 58% [noVNC]"
-    edge-left-novnc: "Center [noVNC], Left collapsed edge [Commands, Queue], Bottom collapsed edge [Logs]"
-    all-tabs:        "Single tab group [Commands, Queue, Logs, noVNC]"
+  custom_presets:
+    storage: "localStorage (mex_puppet_custom_presets_v1)"
+    selected_preset_storage: "localStorage (mex_puppet_selected_preset_v1)"
+    actions: [create, save_overwrite, load, delete]
+
+  tab_group_header_actions:
+    mount: "dockview createRightHeaderActionComponent (per tab group)"
+    responsive_collapse:
+      trigger: "header width < 340px, tab titles + inline buttons overflow header width, or vertical edge header"
+      collapsed_control: "3-dot (⋮) overflow button opening a body-mounted portal popover menu"
+    location_aware_visibility:
+      grid: [dock-left, dock-bottom, dock-right, float, maximize]
+      floating: [dock-left, dock-bottom, dock-right]
+      edge: [other-edges, float]
+    items:
+      - { key: dock-left,   icon: "dock-left-sidebar",   label: "Dock Left Edge" }
+      - { key: dock-bottom, icon: "dock-bottom-panel",   label: "Dock Bottom Edge" }
+      - { key: dock-right,  icon: "dock-right-sidebar",  label: "Dock Right Edge" }
+      - { key: float,       icon: "pop-out-window",      label: "Float Window" }
+      - { key: maximize,    icon: "expand-diagonal",     active_icon: "collapse-diagonal", label: "Maximize Group", active_label: "Restore Group" }
 
   empty_watermark:
     title: "Workspace Empty"

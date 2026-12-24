@@ -12,6 +12,8 @@ import {
 } from "./panels.js";
 
 const LAYOUT_STORAGE_KEY = "mex_puppet_dockview_layout_v1";
+const CUSTOM_PRESETS_STORAGE_KEY = "mex_puppet_custom_presets_v1";
+const SELECTED_PRESET_STORAGE_KEY = "mex_puppet_selected_preset_v1";
 const SAVE_DEBOUNCE_MS = 180;
 const VALID_PLACEMENT_MODES = new Set([
   "right",
@@ -47,12 +49,12 @@ const wsBadge = document.getElementById("ws-badge");
 const healthBadge = document.getElementById("health-badge");
 const duckdbLink = document.getElementById("duckdb-link");
 const dashLink = document.getElementById("dash-link");
-const dockEdgeButtons = [...document.querySelectorAll(".dock-edge-btn")];
-const floatActiveBtn = document.getElementById("float-active-btn");
-const maximizeActiveBtn = document.getElementById("maximize-active-btn");
-const presetSelect = document.getElementById("preset-select");
+const presetCombobox = document.getElementById("preset-combobox");
+const presetNameInput = document.getElementById("preset-name-input");
+const presetDropdownBtn = document.getElementById("preset-dropdown-btn");
+const presetDropdownMenu = document.getElementById("preset-dropdown-menu");
+const savePresetBtn = document.getElementById("save-preset-btn");
 const resetLayoutBtn = document.getElementById("reset-layout-btn");
-const clearLayoutBtn = document.getElementById("clear-layout-btn");
 const toastContainer = document.getElementById("toast-container");
 const panelToggleButtons = [...document.querySelectorAll(".panel-toggle-btn")];
 
@@ -219,152 +221,46 @@ function addOrFocusPanel(panelKey, explicitMode = null) {
   return api.addPanel(options);
 }
 
-function applyPresetLayout(presetName, persist = true) {
+function applyDefaultLayout(persist = true) {
   if (!api) return;
   isRestoringLayout = true;
   try {
     api.clear();
     const { commands, queue, logs, novnc } = PANEL_DEFINITIONS;
 
-    if (presetName === "grid") {
-      const cmdPanel = api.addPanel({
-        id: commands.id,
-        component: commands.component,
-        title: commands.title,
-      });
-      const vncPanel = api.addPanel({
-        id: novnc.id,
-        component: novnc.component,
-        title: novnc.title,
-        position: { referencePanel: cmdPanel, direction: "right" },
-      });
-      api.addPanel({
-        id: queue.id,
-        component: queue.component,
-        title: queue.title,
-        position: { referencePanel: cmdPanel, direction: "below" },
-      });
-      api.addPanel({
-        id: logs.id,
-        component: logs.component,
-        title: logs.title,
-        position: { referencePanel: vncPanel, direction: "below" },
-      });
-      cmdPanel.api.setActive();
-    } else if (presetName === "tabs-novnc") {
-      const cmdPanel = api.addPanel({
-        id: commands.id,
-        component: commands.component,
-        title: commands.title,
-      });
-      api.addPanel({
-        id: queue.id,
-        component: queue.component,
-        title: queue.title,
-        inactive: true,
-        position: { referencePanel: cmdPanel, direction: "within" },
-      });
-      api.addPanel({
-        id: logs.id,
-        component: logs.component,
-        title: logs.title,
-        inactive: true,
-        position: { referencePanel: cmdPanel, direction: "within" },
-      });
-      const vncPanel = api.addPanel({
-        id: novnc.id,
-        component: novnc.component,
-        title: novnc.title,
-        position: { referencePanel: cmdPanel, direction: "right" },
-      });
-      if (api.width > 0) {
-        cmdPanel.group.api.setSize({ width: Math.round(api.width * 0.42) });
-        vncPanel.group.api.setSize({ width: Math.round(api.width * 0.58) });
-      }
-      cmdPanel.api.setActive();
-    } else if (presetName === "edge-left-novnc") {
-      const vncPanel = api.addPanel({
-        id: novnc.id,
-        component: novnc.component,
-        title: novnc.title,
-      });
-      const leftEdge = ensureEdgeGroup("left", { collapsed: true });
-      api.addPanel({
-        id: commands.id,
-        component: commands.component,
-        title: commands.title,
-        position: { referenceGroup: leftEdge.id, direction: "within" },
-      });
-      api.addPanel({
-        id: queue.id,
-        component: queue.component,
-        title: queue.title,
-        inactive: true,
-        position: { referenceGroup: leftEdge.id, direction: "within" },
-      });
-      leftEdge.collapse();
-
-      const bottomEdge = ensureEdgeGroup("bottom", { collapsed: true });
-      api.addPanel({
-        id: logs.id,
-        component: logs.component,
-        title: logs.title,
-        position: { referenceGroup: bottomEdge.id, direction: "within" },
-      });
-      bottomEdge.collapse();
-
-      vncPanel.api.setActive();
-    } else if (presetName === "all-tabs") {
-      const cmdPanel = api.addPanel({
-        id: commands.id,
-        component: commands.component,
-        title: commands.title,
-      });
-      for (const def of [queue, logs, novnc]) {
-        api.addPanel({
-          id: def.id,
-          component: def.component,
-          title: def.title,
-          inactive: true,
-          position: { referencePanel: cmdPanel, direction: "within" },
-        });
-      }
-      cmdPanel.api.setActive();
-    } else {
-      // Default Workspace: top 3-column split (Commands | Queue | noVNC), bottom full-width Logs
-      const cmdPanel = api.addPanel({
-        id: commands.id,
-        component: commands.component,
-        title: commands.title,
-      });
-      const logsPanel = api.addPanel({
-        id: logs.id,
-        component: logs.component,
-        title: logs.title,
-        position: { referencePanel: cmdPanel, direction: "below" },
-      });
-      const queuePanel = api.addPanel({
-        id: queue.id,
-        component: queue.component,
-        title: queue.title,
-        position: { referencePanel: cmdPanel, direction: "right" },
-      });
-      const vncPanel = api.addPanel({
-        id: novnc.id,
-        component: novnc.component,
-        title: novnc.title,
-        position: { referencePanel: queuePanel, direction: "right" },
-      });
-      if (api.height > 0) {
-        logsPanel.group.api.setSize({ height: Math.max(190, Math.round(api.height * 0.27)) });
-      }
-      if (api.width > 0) {
-        cmdPanel.group.api.setSize({ width: Math.round(api.width * 0.33) });
-        queuePanel.group.api.setSize({ width: Math.round(api.width * 0.30) });
-        vncPanel.group.api.setSize({ width: Math.round(api.width * 0.37) });
-      }
-      cmdPanel.api.setActive();
+    // Default Workspace: top 3-column split (Commands | Queue | noVNC), bottom full-width Logs
+    const cmdPanel = api.addPanel({
+      id: commands.id,
+      component: commands.component,
+      title: commands.title,
+    });
+    const logsPanel = api.addPanel({
+      id: logs.id,
+      component: logs.component,
+      title: logs.title,
+      position: { referencePanel: cmdPanel, direction: "below" },
+    });
+    const queuePanel = api.addPanel({
+      id: queue.id,
+      component: queue.component,
+      title: queue.title,
+      position: { referencePanel: cmdPanel, direction: "right" },
+    });
+    const vncPanel = api.addPanel({
+      id: novnc.id,
+      component: novnc.component,
+      title: novnc.title,
+      position: { referencePanel: queuePanel, direction: "right" },
+    });
+    if (api.height > 0) {
+      logsPanel.group.api.setSize({ height: Math.max(190, Math.round(api.height * 0.27)) });
     }
+    if (api.width > 0) {
+      cmdPanel.group.api.setSize({ width: Math.round(api.width * 0.33) });
+      queuePanel.group.api.setSize({ width: Math.round(api.width * 0.30) });
+      vncPanel.group.api.setSize({ width: Math.round(api.width * 0.37) });
+    }
+    cmdPanel.api.setActive();
   } finally {
     isRestoringLayout = false;
   }
@@ -373,6 +269,220 @@ function applyPresetLayout(presetName, persist = true) {
   if (persist) {
     persistLayoutNow();
   }
+}
+
+function loadCustomPresets() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_PRESETS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    const valid = {};
+    for (const [name, layout] of Object.entries(parsed)) {
+      const trimmed = name.trim();
+      if (trimmed && isValidSerializedLayout(layout)) {
+        valid[trimmed] = layout;
+      }
+    }
+    return valid;
+  } catch (err) {
+    console.warn("Failed to load custom layout presets from localStorage:", err);
+    return {};
+  }
+}
+
+function saveCustomPresets(presets) {
+  try {
+    localStorage.setItem(CUSTOM_PRESETS_STORAGE_KEY, JSON.stringify(presets));
+  } catch (err) {
+    console.warn("Failed to save custom layout presets to localStorage:", err);
+    showToast("Failed to save preset to browser storage.", true);
+  }
+}
+
+function loadSelectedPresetName() {
+  try {
+    const raw = localStorage.getItem(SELECTED_PRESET_STORAGE_KEY);
+    return typeof raw === "string" ? raw.trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+function saveSelectedPresetName(name) {
+  try {
+    const trimmed = typeof name === "string" ? name.trim() : "";
+    if (trimmed) {
+      localStorage.setItem(SELECTED_PRESET_STORAGE_KEY, trimmed);
+    } else {
+      localStorage.removeItem(SELECTED_PRESET_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearSelectedPreset() {
+  saveSelectedPresetName("");
+  presetNameInput.value = "";
+  syncPresetSaveButton();
+}
+
+let customPresets = loadCustomPresets();
+let presetMenuOpen = false;
+
+function getSortedPresetNames() {
+  return Object.keys(customPresets).sort((a, b) =>
+    a.localeCompare(b, undefined, { sensitivity: "base" })
+  );
+}
+
+function syncPresetSaveButton() {
+  const name = presetNameInput.value.trim();
+  if (!name) {
+    savePresetBtn.textContent = "Save";
+    savePresetBtn.disabled = true;
+    savePresetBtn.classList.remove("tool-btn-create");
+    savePresetBtn.title = "Enter a preset name to create or save";
+    resetLayoutBtn.title = "Clear all panels (no preset selected)";
+    return;
+  }
+
+  const exists = Object.prototype.hasOwnProperty.call(customPresets, name);
+  savePresetBtn.disabled = false;
+  if (exists) {
+    savePresetBtn.textContent = "Save";
+    savePresetBtn.classList.remove("tool-btn-create");
+    savePresetBtn.title = `Overwrite preset "${name}" with current layout`;
+    resetLayoutBtn.title = `Reload preset "${name}"`;
+  } else {
+    savePresetBtn.textContent = "Create";
+    savePresetBtn.classList.add("tool-btn-create");
+    savePresetBtn.title = `Create new preset "${name}" from current layout`;
+    resetLayoutBtn.title = "Clear all panels (no existing preset selected)";
+  }
+}
+
+function closePresetMenu() {
+  presetMenuOpen = false;
+  presetDropdownMenu.classList.add("hidden");
+  presetNameInput.setAttribute("aria-expanded", "false");
+  presetDropdownBtn.setAttribute("aria-expanded", "false");
+}
+
+function renderPresetMenu({ filterText = "" } = {}) {
+  presetDropdownMenu.innerHTML = "";
+  const allNames = getSortedPresetNames();
+  const needle = filterText.trim().toLowerCase();
+  const currentValue = presetNameInput.value.trim();
+  const names = needle
+    ? allNames.filter((n) => n.toLowerCase().includes(needle))
+    : allNames;
+
+  if (!names.length) {
+    const empty = document.createElement("div");
+    empty.className = "preset-menu-empty";
+    empty.textContent = allNames.length ? "No matching presets" : "No saved presets yet";
+    presetDropdownMenu.append(empty);
+    return;
+  }
+
+  for (const name of names) {
+    const row = document.createElement("div");
+    row.className = `preset-menu-item${name === currentValue ? " is-selected" : ""}`;
+    row.setAttribute("role", "option");
+    row.setAttribute("aria-selected", name === currentValue ? "true" : "false");
+
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.className = "preset-menu-load";
+    loadBtn.textContent = name;
+    loadBtn.title = `Load preset "${name}"`;
+    loadBtn.addEventListener("click", () => {
+      applyCustomPreset(name);
+      closePresetMenu();
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "preset-menu-delete";
+    delBtn.innerHTML = "&times;";
+    delBtn.title = `Delete preset "${name}"`;
+    delBtn.setAttribute("aria-label", `Delete preset ${name}`);
+    delBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      deleteCustomPreset(name);
+    });
+
+    row.append(loadBtn, delBtn);
+    presetDropdownMenu.append(row);
+  }
+}
+
+function openPresetMenu({ filterText = "" } = {}) {
+  renderPresetMenu({ filterText });
+  presetMenuOpen = true;
+  presetDropdownMenu.classList.remove("hidden");
+  presetNameInput.setAttribute("aria-expanded", "true");
+  presetDropdownBtn.setAttribute("aria-expanded", "true");
+}
+
+function applyCustomPreset(name) {
+  if (!api) return;
+  const layout = customPresets[name];
+  if (!isValidSerializedLayout(layout)) {
+    showToast(`Preset "${name}" is no longer compatible with current panels.`, true);
+    return;
+  }
+
+  isRestoringLayout = true;
+  try {
+    api.fromJSON(layout);
+  } catch (err) {
+    console.warn(`Failed to apply preset "${name}":`, err);
+    showToast(`Failed to load preset "${name}".`, true);
+    return;
+  } finally {
+    isRestoringLayout = false;
+  }
+
+  presetNameInput.value = name;
+  saveSelectedPresetName(name);
+  syncPresetSaveButton();
+  syncToolbarState();
+  persistLayoutNow();
+  showToast(`Loaded preset "${name}".`);
+}
+
+function saveOrCreateCurrentPreset() {
+  if (!api) return;
+  const name = presetNameInput.value.trim();
+  if (!name) return;
+
+  const isUpdate = Object.prototype.hasOwnProperty.call(customPresets, name);
+  customPresets[name] = api.toJSON();
+  saveCustomPresets(customPresets);
+  presetNameInput.value = name;
+  saveSelectedPresetName(name);
+  syncPresetSaveButton();
+  closePresetMenu();
+  showToast(isUpdate ? `Saved preset "${name}".` : `Created preset "${name}".`);
+}
+
+function deleteCustomPreset(name) {
+  if (!Object.prototype.hasOwnProperty.call(customPresets, name)) return;
+  delete customPresets[name];
+  saveCustomPresets(customPresets);
+  if (loadSelectedPresetName() === name) {
+    saveSelectedPresetName("");
+  }
+  syncPresetSaveButton();
+  if (presetMenuOpen) {
+    renderPresetMenu();
+  }
+  showToast(`Deleted preset "${name}".`);
 }
 
 function syncToolbarState() {
@@ -385,19 +495,438 @@ function syncToolbarState() {
     btn.classList.toggle("is-open", Boolean(panel));
     btn.classList.toggle("is-active", Boolean(panel && panel.id === activePanelId));
   }
+}
 
-  const hasActive = Boolean(api.activePanel);
-  for (const btn of dockEdgeButtons) {
-    btn.disabled = !hasActive;
+const GROUP_ACTION_ICONS = {
+  "dock-left": `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="3.5" height="10" rx="0.5" fill="currentColor" fill-opacity="0.35" stroke="none"></rect><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"></rect><line x1="6" y1="2.5" x2="6" y2="13.5"></line></svg>`,
+  "dock-bottom": `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="10" width="12" height="3" rx="0.5" fill="currentColor" fill-opacity="0.35" stroke="none"></rect><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"></rect><line x1="1.5" y1="9.5" x2="14.5" y2="9.5"></line></svg>`,
+  "dock-right": `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="10.5" y="3" width="3.5" height="10" rx="0.5" fill="currentColor" fill-opacity="0.35" stroke="none"></rect><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"></rect><line x1="10" y1="2.5" x2="10" y2="13.5"></line></svg>`,
+  float: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5H3a1.5 1.5 0 0 0-1.5 1.5v7.5A1.5 1.5 0 0 0 3 14h7.5A1.5 1.5 0 0 0 12 12.5V8.5"></path><path d="M9.5 2H14v4.5"></path><line x1="14" y1="2" x2="8" y2="8"></line></svg>`,
+  maximize: `<svg class="icon-maximize" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5H13.5V6.5"></path><line x1="13.5" y1="2.5" x2="9" y2="7"></line><path d="M6.5 13.5H2.5V9.5"></path><line x1="2.5" y1="13.5" x2="7" y2="9"></line></svg>`,
+  restore: `<svg class="icon-restore" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6.5H9.5V3"></path><line x1="9.5" y1="6.5" x2="14" y2="2"></line><path d="M3 9.5H6.5V13"></path><line x1="6.5" y1="9.5" x2="2" y2="14"></line></svg>`,
+  more: `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="3.25" r="1.35"></circle><circle cx="8" cy="8" r="1.35"></circle><circle cx="8" cy="12.75" r="1.35"></circle></svg>`,
+};
+
+const GROUP_HEADER_COLLAPSE_MIN_WIDTH = 340;
+let activeGroupMenuCleanup = null;
+
+function closeActiveGroupMenu() {
+  if (activeGroupMenuCleanup) {
+    const cleanup = activeGroupMenuCleanup;
+    activeGroupMenuCleanup = null;
+    cleanup();
   }
-  floatActiveBtn.disabled = !hasActive;
-  const isMax = api.hasMaximizedGroup();
-  maximizeActiveBtn.disabled = !hasActive && !isMax;
+}
 
-  maximizeActiveBtn.classList.toggle("is-active", isMax);
-  const maxTooltip = isMax ? "Restore maximized panel group" : "Maximize active panel group";
-  maximizeActiveBtn.title = maxTooltip;
-  maximizeActiveBtn.setAttribute("aria-label", maxTooltip);
+function getGroupEdgePosition(containerApi, group) {
+  if (!containerApi || !group) return null;
+  for (const pos of ["left", "right", "bottom"]) {
+    const edgeApi = containerApi.getEdgeGroup(pos);
+    if (edgeApi && edgeApi.id === group.id) {
+      return pos;
+    }
+  }
+  return null;
+}
+
+function floatPanel(panel) {
+  if (!panel || !api) return;
+  const width = Math.max(420, Math.min(720, Math.round(api.width * 0.5)));
+  const height = Math.max(320, Math.min(540, Math.round(api.height * 0.6)));
+  api.addFloatingGroup(panel, {
+    width,
+    height,
+    x: Math.max(24, Math.round((api.width - width) / 2)),
+    y: Math.max(24, Math.round((api.height - height) / 2)),
+  });
+}
+
+class GroupHeaderActions {
+  constructor() {
+    this._element = document.createElement("div");
+    this._element.className = "dv-group-actions";
+    this._disposables = [];
+    this._resizeObserver = null;
+    this._headerEl = null;
+    this._rafId = null;
+    this._containerApi = null;
+    this._groupApi = null;
+    this._group = null;
+    this._inlineWrap = null;
+    this._moreBtn = null;
+    this._buttons = {};
+    this._menuOpen = false;
+  }
+
+  get element() {
+    return this._element;
+  }
+
+  init({ containerApi, api: groupApi, group }) {
+    this._containerApi = containerApi;
+    this._groupApi = groupApi;
+    this._group = group;
+
+    this._inlineWrap = document.createElement("div");
+    this._inlineWrap.className = "dv-group-actions-inline";
+
+    const stopDrag = (event) => {
+      event.stopPropagation();
+    };
+
+    const makeIconBtn = (key, html, title, onClick) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "dv-group-action-btn";
+      btn.innerHTML = html;
+      btn.title = title;
+      btn.setAttribute("aria-label", title);
+      btn.addEventListener("pointerdown", stopDrag);
+      btn.addEventListener("mousedown", stopDrag);
+      btn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        closeActiveGroupMenu();
+        onClick();
+      });
+      this._buttons[key] = btn;
+      this._inlineWrap.append(btn);
+      return btn;
+    };
+
+    makeIconBtn(
+      "dock-left",
+      GROUP_ACTION_ICONS["dock-left"],
+      "Dock panel to left edge (collapsed)",
+      () => this._runDockEdge("left")
+    );
+    makeIconBtn(
+      "dock-bottom",
+      GROUP_ACTION_ICONS["dock-bottom"],
+      "Dock panel to bottom edge (collapsed)",
+      () => this._runDockEdge("bottom")
+    );
+    makeIconBtn(
+      "dock-right",
+      GROUP_ACTION_ICONS["dock-right"],
+      "Dock panel to right edge (collapsed)",
+      () => this._runDockEdge("right")
+    );
+    makeIconBtn(
+      "float",
+      GROUP_ACTION_ICONS.float,
+      "Pop panel into a floating window",
+      () => this._runFloat()
+    );
+    makeIconBtn(
+      "maximize",
+      `${GROUP_ACTION_ICONS.maximize}${GROUP_ACTION_ICONS.restore}`,
+      "Maximize panel group",
+      () => this._runToggleMaximize()
+    );
+
+    this._moreBtn = document.createElement("button");
+    this._moreBtn.type = "button";
+    this._moreBtn.className = "dv-group-action-btn dv-group-actions-more-btn";
+    this._moreBtn.innerHTML = GROUP_ACTION_ICONS.more;
+    this._moreBtn.title = "Panel actions";
+    this._moreBtn.setAttribute("aria-label", "Panel actions");
+    this._moreBtn.setAttribute("aria-haspopup", "menu");
+    this._moreBtn.setAttribute("aria-expanded", "false");
+    this._moreBtn.addEventListener("pointerdown", stopDrag);
+    this._moreBtn.addEventListener("mousedown", stopDrag);
+    this._moreBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (this._menuOpen) {
+        closeActiveGroupMenu();
+      } else {
+        this._openMenu();
+      }
+    });
+
+    this._element.append(this._inlineWrap, this._moreBtn);
+
+    const refresh = () => {
+      this._syncState();
+      this._scheduleResponsiveCheck();
+    };
+
+    if (typeof groupApi.onDidLocationChange === "function") {
+      this._disposables.push(groupApi.onDidLocationChange(refresh));
+    }
+    if (typeof containerApi.onDidMaximizedGroupChange === "function") {
+      this._disposables.push(containerApi.onDidMaximizedGroupChange(refresh));
+    }
+    if (typeof containerApi.onDidAddPanel === "function") {
+      this._disposables.push(containerApi.onDidAddPanel(refresh));
+    }
+    if (typeof containerApi.onDidRemovePanel === "function") {
+      this._disposables.push(containerApi.onDidRemovePanel(refresh));
+    }
+    if (typeof containerApi.onDidLayoutChange === "function") {
+      this._disposables.push(containerApi.onDidLayoutChange(refresh));
+    }
+
+    this._syncState();
+    requestAnimationFrame(() => {
+      this._attachResizeObserver();
+      this._updateResponsiveCollapse();
+    });
+  }
+
+  _getTargetPanel() {
+    if (!this._group) return null;
+    return this._group.activePanel || this._group.panels?.[0] || null;
+  }
+
+  _getActionSpecs() {
+    const locType = this._groupApi?.location?.type || "grid";
+    const edgePos = locType === "edge" ? getGroupEdgePosition(this._containerApi, this._group) : null;
+    const hasPanel = Boolean(this._getTargetPanel());
+    const isMax = Boolean(this._groupApi?.isMaximized?.());
+
+    return [
+      {
+        key: "dock-left",
+        label: "Dock Left Edge",
+        icon: GROUP_ACTION_ICONS["dock-left"],
+        visible: edgePos !== "left",
+        disabled: !hasPanel,
+        active: false,
+        run: () => this._runDockEdge("left"),
+      },
+      {
+        key: "dock-bottom",
+        label: "Dock Bottom Edge",
+        icon: GROUP_ACTION_ICONS["dock-bottom"],
+        visible: edgePos !== "bottom",
+        disabled: !hasPanel,
+        active: false,
+        run: () => this._runDockEdge("bottom"),
+      },
+      {
+        key: "dock-right",
+        label: "Dock Right Edge",
+        icon: GROUP_ACTION_ICONS["dock-right"],
+        visible: edgePos !== "right",
+        disabled: !hasPanel,
+        active: false,
+        run: () => this._runDockEdge("right"),
+      },
+      {
+        key: "float",
+        label: "Float Window",
+        icon: GROUP_ACTION_ICONS.float,
+        visible: locType !== "floating",
+        disabled: !hasPanel,
+        active: false,
+        run: () => this._runFloat(),
+      },
+      {
+        key: "maximize",
+        label: isMax ? "Restore Group" : "Maximize Group",
+        icon: isMax ? GROUP_ACTION_ICONS.restore : GROUP_ACTION_ICONS.maximize,
+        visible: locType === "grid",
+        disabled: !hasPanel && !isMax,
+        active: isMax,
+        run: () => this._runToggleMaximize(),
+      },
+    ];
+  }
+
+  _syncState() {
+    const specs = this._getActionSpecs();
+    for (const spec of specs) {
+      const btn = this._buttons[spec.key];
+      if (!btn) continue;
+      btn.classList.toggle("hidden", !spec.visible);
+      btn.disabled = spec.disabled;
+      btn.classList.toggle("is-active", spec.active);
+      if (spec.key === "maximize") {
+        const tooltip = spec.active ? "Restore maximized panel group" : "Maximize panel group";
+        btn.title = tooltip;
+        btn.setAttribute("aria-label", tooltip);
+      }
+    }
+    const anyEnabled = specs.some((s) => s.visible && !s.disabled);
+    this._moreBtn.disabled = !anyEnabled;
+  }
+
+  _attachResizeObserver() {
+    if (this._resizeObserver) return;
+    const headerEl = this._element.closest(".dv-tabs-and-actions-container");
+    if (!headerEl || typeof ResizeObserver !== "function") return;
+    this._headerEl = headerEl;
+    this._resizeObserver = new ResizeObserver(() => {
+      this._scheduleResponsiveCheck();
+    });
+    this._resizeObserver.observe(headerEl);
+  }
+
+  _scheduleResponsiveCheck() {
+    if (this._rafId !== null) return;
+    this._rafId = requestAnimationFrame(() => {
+      this._rafId = null;
+      this._attachResizeObserver();
+      this._updateResponsiveCollapse();
+    });
+  }
+
+  _updateResponsiveCollapse() {
+    const headerEl = this._headerEl || this._element.closest(".dv-tabs-and-actions-container");
+    if (!headerEl) return;
+
+    if (headerEl.classList.contains("dv-groupview-header-vertical")) {
+      this._element.classList.add("is-collapsed");
+      return;
+    }
+
+    const headerWidth = headerEl.clientWidth;
+    if (headerWidth <= 0) return;
+
+    const visibleCount = this._getActionSpecs().filter((s) => s.visible).length;
+    const inlineActionsWidth = visibleCount * 24 + Math.max(0, visibleCount - 1) * 2 + 12;
+
+    const tabsEl = headerEl.querySelector(".dv-tabs-container");
+    let tabsContentWidth = 0;
+    if (tabsEl) {
+      for (const tab of tabsEl.querySelectorAll(".dv-tab")) {
+        tabsContentWidth += tab.getBoundingClientRect().width;
+      }
+    }
+
+    const shouldCollapse =
+      headerWidth < GROUP_HEADER_COLLAPSE_MIN_WIDTH ||
+      tabsContentWidth + inlineActionsWidth + 16 > headerWidth;
+
+    this._element.classList.toggle("is-collapsed", shouldCollapse);
+    if (!shouldCollapse && this._menuOpen) {
+      closeActiveGroupMenu();
+    }
+  }
+
+  _openMenu() {
+    closeActiveGroupMenu();
+    closePresetMenu();
+
+    const specs = this._getActionSpecs().filter((s) => s.visible);
+    if (!specs.length) return;
+
+    const menu = document.createElement("div");
+    menu.className = "dv-group-actions-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Panel actions");
+
+    for (const spec of specs) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = `dv-group-actions-menu-item${spec.active ? " is-active" : ""}`;
+      item.setAttribute("role", "menuitem");
+      item.disabled = spec.disabled;
+      item.innerHTML = `${spec.icon}<span></span>`;
+      item.querySelector("span").textContent = spec.label;
+      item.addEventListener("click", (event) => {
+        event.stopPropagation();
+        closeActiveGroupMenu();
+        spec.run();
+      });
+      menu.append(item);
+    }
+
+    document.body.append(menu);
+
+    const anchorRect = this._moreBtn.getBoundingClientRect();
+    const menuRect = menu.getBoundingClientRect();
+    const margin = 8;
+
+    let left = anchorRect.right - menuRect.width;
+    left = Math.max(margin, Math.min(left, window.innerWidth - menuRect.width - margin));
+
+    let top = anchorRect.bottom + 4;
+    if (top + menuRect.height > window.innerHeight - margin) {
+      top = Math.max(margin, anchorRect.top - menuRect.height - 4);
+    }
+
+    menu.style.left = `${Math.round(left)}px`;
+    menu.style.top = `${Math.round(top)}px`;
+
+    this._menuOpen = true;
+    this._moreBtn.setAttribute("aria-expanded", "true");
+
+    const onPointerDown = (event) => {
+      if (
+        event.target instanceof Node &&
+        (menu.contains(event.target) || this._moreBtn.contains(event.target))
+      ) {
+        return;
+      }
+      closeActiveGroupMenu();
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeActiveGroupMenu();
+      }
+    };
+    const onWindowChange = () => closeActiveGroupMenu();
+
+    document.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("resize", onWindowChange);
+    window.addEventListener("blur", onWindowChange);
+
+    activeGroupMenuCleanup = () => {
+      this._menuOpen = false;
+      this._moreBtn.setAttribute("aria-expanded", "false");
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("resize", onWindowChange);
+      window.removeEventListener("blur", onWindowChange);
+      menu.remove();
+    };
+  }
+
+  _runDockEdge(pos) {
+    const panel = this._getTargetPanel();
+    if (!panel) return;
+    dockPanelToEdge(panel, pos, { collapse: true });
+  }
+
+  _runFloat() {
+    const panel = this._getTargetPanel();
+    if (!panel) return;
+    floatPanel(panel);
+  }
+
+  _runToggleMaximize() {
+    if (!this._groupApi) return;
+    if (this._groupApi.isMaximized()) {
+      this._groupApi.exitMaximized();
+      return;
+    }
+    if (this._groupApi.location?.type === "grid") {
+      this._groupApi.maximize();
+    }
+  }
+
+  dispose() {
+    if (this._menuOpen) {
+      closeActiveGroupMenu();
+    }
+    if (this._rafId !== null) {
+      cancelAnimationFrame(this._rafId);
+      this._rafId = null;
+    }
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
+    }
+    for (const d of this._disposables) {
+      if (d && typeof d.dispose === "function") {
+        d.dispose();
+      }
+    }
+    this._disposables = [];
+  }
 }
 
 function restoreOrInitLayout() {
@@ -419,7 +948,8 @@ function restoreOrInitLayout() {
     }
     localStorage.removeItem(LAYOUT_STORAGE_KEY);
   }
-  applyPresetLayout("default", true);
+  clearSelectedPreset();
+  applyDefaultLayout(true);
 }
 
 api = createDockview(dockviewRoot, {
@@ -448,10 +978,16 @@ api = createDockview(dockviewRoot, {
         throw new Error(`Unknown panel component: ${options.name}`);
     }
   },
+  createRightHeaderActionComponent() {
+    return new GroupHeaderActions();
+  },
   createWatermarkComponent() {
     return new WorkspaceWatermark({
       onAddPanel: (key) => addOrFocusPanel(key),
-      onResetLayout: () => applyPresetLayout("default", true),
+      onResetLayout: () => {
+        clearSelectedPreset();
+        applyDefaultLayout(true);
+      },
     });
   },
 });
@@ -473,54 +1009,67 @@ for (const btn of panelToggleButtons) {
   });
 }
 
-for (const btn of dockEdgeButtons) {
-  btn.addEventListener("click", () => {
-    const pos = btn.dataset.dockEdge;
-    if (!pos || !api.activePanel) return;
-    dockPanelToEdge(api.activePanel, pos, { collapse: true });
-  });
-}
-
-floatActiveBtn.addEventListener("click", () => {
-  const active = api.activePanel;
-  if (!active) return;
-  const width = Math.max(420, Math.min(720, Math.round(api.width * 0.5)));
-  const height = Math.max(320, Math.min(540, Math.round(api.height * 0.6)));
-  api.addFloatingGroup(active, {
-    width,
-    height,
-    x: Math.max(24, Math.round((api.width - width) / 2)),
-    y: Math.max(24, Math.round((api.height - height) / 2)),
-  });
-});
-
-maximizeActiveBtn.addEventListener("click", () => {
-  if (api.hasMaximizedGroup()) {
-    api.exitMaximizedGroup();
-    return;
-  }
-  if (api.activePanel) {
-    api.maximizeGroup(api.activePanel);
+presetNameInput.addEventListener("input", () => {
+  syncPresetSaveButton();
+  if (presetMenuOpen) {
+    renderPresetMenu({ filterText: presetNameInput.value });
   }
 });
 
-presetSelect.addEventListener("change", () => {
-  const preset = presetSelect.value;
-  if (!preset) return;
-  applyPresetLayout(preset, true);
-  presetSelect.value = "";
+presetNameInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    saveOrCreateCurrentPreset();
+  } else if (event.key === "ArrowDown" && !presetMenuOpen) {
+    event.preventDefault();
+    openPresetMenu();
+  } else if (event.key === "Escape" && presetMenuOpen) {
+    event.preventDefault();
+    closePresetMenu();
+  }
+});
+
+presetDropdownBtn.addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (presetMenuOpen) {
+    closePresetMenu();
+  } else {
+    openPresetMenu();
+    presetNameInput.focus();
+  }
+});
+
+document.addEventListener("pointerdown", (event) => {
+  if (!presetMenuOpen) return;
+  if (event.target instanceof Node && !presetCombobox.contains(event.target)) {
+    closePresetMenu();
+  }
+});
+
+savePresetBtn.addEventListener("click", () => {
+  saveOrCreateCurrentPreset();
 });
 
 resetLayoutBtn.addEventListener("click", () => {
-  applyPresetLayout("default", true);
-  showToast("Layout reset to default.");
-});
-
-clearLayoutBtn.addEventListener("click", () => {
+  const selectedName = presetNameInput.value.trim();
+  if (selectedName && Object.prototype.hasOwnProperty.call(customPresets, selectedName)) {
+    applyCustomPreset(selectedName);
+    return;
+  }
   api.clear();
+  clearSelectedPreset();
   syncToolbarState();
   persistLayoutNow();
+  showToast("Cleared all panels.");
 });
+
+const savedSelectedPreset = loadSelectedPresetName();
+if (savedSelectedPreset && Object.prototype.hasOwnProperty.call(customPresets, savedSelectedPreset)) {
+  presetNameInput.value = savedSelectedPreset;
+} else if (savedSelectedPreset) {
+  saveSelectedPresetName("");
+}
+syncPresetSaveButton();
 
 // Shield iframes (noVNC) while dragging Dockview split sashes so pointer drag stays smooth
 const clearSashShield = () => document.body.classList.remove("dv-resizing-sash");

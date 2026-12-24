@@ -55,67 +55,37 @@
         </button>
       </div>
 
-      <span class="toolbar-sep" aria-hidden="true"></span>
-
-      <div class="toolbar-group" aria-label="Active Panel Controls">
-        <button id="dock-left-btn" class="tool-btn tool-icon-btn dock-edge-btn" type="button" data-dock-edge="left" title="Dock active panel to left edge (collapsed)" aria-label="Dock active panel to left edge (collapsed)">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="2" y="3" width="3.5" height="10" rx="0.5" fill="currentColor" fill-opacity="0.35" stroke="none"></rect>
-            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5"></rect>
-            <line x1="6" y1="2.5" x2="6" y2="13.5"></line>
-          </svg>
-        </button>
-        <button id="dock-bottom-btn" class="tool-btn tool-icon-btn dock-edge-btn" type="button" data-dock-edge="bottom" title="Dock active panel to bottom edge (collapsed)" aria-label="Dock active panel to bottom edge (collapsed)">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="2" y="10" width="12" height="3" rx="0.5" fill="currentColor" fill-opacity="0.35" stroke="none"></rect>
-            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5"></rect>
-            <line x1="1.5" y1="9.5" x2="14.5" y2="9.5"></line>
-          </svg>
-        </button>
-        <button id="dock-right-btn" class="tool-btn tool-icon-btn dock-edge-btn" type="button" data-dock-edge="right" title="Dock active panel to right edge (collapsed)" aria-label="Dock active panel to right edge (collapsed)">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="10.5" y="3" width="3.5" height="10" rx="0.5" fill="currentColor" fill-opacity="0.35" stroke="none"></rect>
-            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5"></rect>
-            <line x1="10" y1="2.5" x2="10" y2="13.5"></line>
-          </svg>
-        </button>
-        <button id="float-active-btn" class="tool-btn tool-icon-btn" type="button" title="Pop active panel into a floating window" aria-label="Pop active panel into a floating window">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M7 3.5H3a1.5 1.5 0 0 0-1.5 1.5v7.5A1.5 1.5 0 0 0 3 14h7.5A1.5 1.5 0 0 0 12 12.5V8.5"></path>
-            <path d="M9.5 2H14v4.5"></path>
-            <line x1="14" y1="2" x2="8" y2="8"></line>
-          </svg>
-        </button>
-        <button id="maximize-active-btn" class="tool-btn tool-icon-btn" type="button" title="Maximize active panel group" aria-label="Maximize active panel group">
-          <svg class="icon-maximize" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M9.5 2.5H13.5V6.5"></path>
-            <line x1="13.5" y1="2.5" x2="9" y2="7"></line>
-            <path d="M6.5 13.5H2.5V9.5"></path>
-            <line x1="2.5" y1="13.5" x2="7" y2="9"></line>
-          </svg>
-          <svg class="icon-restore" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M13 6.5H9.5V3"></path>
-            <line x1="9.5" y1="6.5" x2="14" y2="2"></line>
-            <path d="M3 9.5H6.5V13"></path>
-            <line x1="6.5" y1="9.5" x2="2" y2="14"></line>
-          </svg>
-        </button>
-      </div>
-
       <div class="toolbar-group layout-presets-group" aria-label="Layout Presets">
-        <label class="toolbar-select-wrap" title="Apply a tab and panel layout preset">
-          <span class="toolbar-label">Layout</span>
-          <select id="preset-select" class="toolbar-select">
-            <option value="" selected disabled>Presets...</option>
-            <option value="default">Default Workspace</option>
-            <option value="grid">2&times;2 Grid</option>
-            <option value="tabs-novnc">Tabs + noVNC</option>
-            <option value="edge-left-novnc">Left Collapsed + noVNC</option>
-            <option value="all-tabs">Single Tab Group</option>
-          </select>
-        </label>
-        <button id="reset-layout-btn" class="tool-btn" type="button" title="Reset to default layout">Reset</button>
-        <button id="clear-layout-btn" class="tool-btn tool-btn-danger" type="button" title="Close all panels to build a custom layout from scratch">Clear</button>
+        <span class="toolbar-label">Layout</span>
+        <div id="preset-combobox" class="preset-combobox">
+          <input
+            id="preset-name-input"
+            class="preset-input"
+            type="text"
+            placeholder="Preset name..."
+            autocomplete="off"
+            aria-label="Layout preset name"
+            aria-expanded="false"
+            aria-controls="preset-dropdown-menu"
+          >
+          <button
+            id="preset-dropdown-btn"
+            class="preset-dropdown-btn"
+            type="button"
+            title="Browse saved layout presets"
+            aria-label="Browse saved layout presets"
+            aria-expanded="false"
+            aria-controls="preset-dropdown-menu"
+          >&#9662;</button>
+          <div
+            id="preset-dropdown-menu"
+            class="preset-menu hidden"
+            role="listbox"
+            aria-label="Saved layout presets"
+          ></div>
+        </div>
+        <button id="save-preset-btn" class="tool-btn" type="button" disabled title="Enter a preset name to create or save">Save</button>
+        <button id="reset-layout-btn" class="tool-btn" type="button" title="Reload current preset or clear all panels if no preset is selected">Reset</button>
       </div>
     </div>
   </header>
