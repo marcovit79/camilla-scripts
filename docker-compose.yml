@@ -7,6 +7,7 @@ services:
       - "${BIND_HOST:-127.0.0.1}:8080:6080"
     environment:
       - NEW_PANELS_PLACEMENT_MODE=${NEW_PANELS_PLACEMENT_MODE:-right}
+      - COMPOSE_PROFILES=${COMPOSE_PROFILES:-}
     volumes:
       - mex_puppet_files:/app/files
     depends_on:
