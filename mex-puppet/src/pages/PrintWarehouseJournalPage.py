@@ -25,7 +25,7 @@ class PrintWarehouseJournalPage:
 
 
   def export_warehouse_journal( self, dest_file_path, from_date, to_date ):
-    time.sleep( 1 )
+    time.sleep( 15 )
     
     self.canvas_wrapper.init_text_data()
     type_pos = self.canvas_wrapper.get_word_position_inside_line( "^.*GIORMAG.*$", "GIORMAG" )
@@ -45,7 +45,7 @@ class PrintWarehouseJournalPage:
     self.canvas_wrapper.init_text_data()
     close_button_pos = self.canvas_wrapper.get_close_button_position()
     options_button_pos = { "x": close_button_pos['center']['x'] + 50, "y": close_button_pos['center']['y'] }
-    print_button_pos = self.canvas_wrapper.get_word_position_inside_line( "^1.*Stampa$", "Stampa", case_sensitive = False )
+    print_button_pos = self.canvas_wrapper.get_line_position_by_index( "^.*Stampa.*$", case_sensitive = False, occurrences = 5, index = 4 )
     
     if self.do_hightlight:
       self.canvas_wrapper.highlight([ close_button_pos, options_button_pos, print_button_pos ])

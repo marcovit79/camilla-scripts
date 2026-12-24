@@ -44,7 +44,7 @@ class PrintInventoryPage:
     x_ref = tipo_articolo_y_pos['left'] + 110
     tipo_articolo_select_pos = { 'x': x_ref, 'y': tipo_articolo_y_pos['center']['y'] }
 
-    includi_precaricati_y_pos = self.canvas_wrapper.get_word_position_inside_line( "^Includi precancellati$", "precancellati" )
+    includi_precaricati_y_pos = self.canvas_wrapper.get_word_position_inside_line( "^.*Includi precancellati.*$", "Includi" )
     precancellati_select_pos = { 'x': x_ref, 'y': includi_precaricati_y_pos['center']['y'] }
 
     print_opt_pos = self.canvas_wrapper.get_line_position(r"^Opzioni$")
