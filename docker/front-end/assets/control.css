@@ -81,6 +81,19 @@ code {
 
 .topbar-brand {
   width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.topbar-brand-left {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  min-width: 0;
 }
 
 .brand {
@@ -95,15 +108,16 @@ code {
   color: var(--mauve);
 }
 
-.layout-toolbar {
-  width: 100%;
-  gap: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--surface);
+.layout-presets-group {
+  justify-self: center;
 }
 
-.layout-presets-group {
-  margin-left: auto;
+@media (max-width: 1080px) {
+  .topbar-brand {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
 }
 
 .toolbar-group {
@@ -451,6 +465,100 @@ code {
 
 .panel-toggle-btn.is-active .panel-dot {
   background: var(--mauve);
+}
+
+/* Panels & Topbar Dropdown Menus */
+.topbar-brand-right {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  justify-self: end;
+}
+
+.panels-dropdown,
+.topbar-links-dropdown {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.panels-dropdown-btn[aria-expanded="true"],
+.topbar-dropdown-btn[aria-expanded="true"] {
+  border-color: var(--mauve);
+  background: rgba(203, 166, 247, 0.16);
+}
+
+.dropdown-caret {
+  font-size: 0.7rem;
+  color: var(--subtext);
+  line-height: 1;
+}
+
+.panels-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 170px;
+  padding: 4px;
+  background: var(--mantle);
+  border: 1px solid var(--overlay);
+  border-radius: 7px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.panels-menu.hidden {
+  display: none;
+}
+
+.topbar-dropdown-menu-right {
+  left: auto;
+  right: 0;
+}
+
+.topbar-dropdown-link {
+  justify-content: space-between;
+  text-decoration: none;
+}
+
+.topbar-dropdown-link:hover {
+  text-decoration: none;
+}
+
+.ext-arrow {
+  font-size: 0.72rem;
+  color: var(--subtext);
+}
+
+.panels-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.panels-menu-item:hover {
+  background: var(--surface);
+}
+
+.panels-menu-item.is-active {
+  border-color: var(--mauve);
+  background: rgba(203, 166, 247, 0.14);
 }
 
 .toolbar-select-wrap {

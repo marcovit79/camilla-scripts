@@ -9,53 +9,13 @@
 <body>
   <header class="topbar" role="banner">
     <div class="topbar-section topbar-brand">
-      <a class="brand" href="/">Mex Studio</a>
-      <span id="ws-badge" class="pill pill-warn">WS: Connecting...</span>
-      <span id="health-badge" class="pill pill-muted">Health: Checking...</span>
-
-      <nav class="topbar-links" aria-label="External Services">
-        <a href="/vnc.html?autoconnect=true" target="_blank" rel="noopener">noVNC</a>
-        <a href="/files/" target="_blank" rel="noopener">Files</a>
-        <a href="/webdav/download/" target="_blank" rel="noopener">WebDAV</a>
-        <a href="/webdav/tmp/" target="_blank" rel="noopener">Tmp</a>
-        <a id="duckdb-link" href="http://duckdb.localhost:8080/" target="_blank" rel="noopener">DuckDB</a>
-        <a id="dash-link" href="http://dash.localhost:8080/?api=http" target="_blank" rel="noopener">Dash</a>
-      </nav>
-    </div>
-
-    <div class="topbar-section layout-toolbar" role="toolbar" aria-label="Tab and Panel Layout Builder">
-      <div class="toolbar-group" aria-label="Panels">
-        <button class="tool-btn panel-toggle-btn" type="button" data-panel-key="commands" title="Open or focus Enqueue Commands panel">
-          <span class="panel-dot" aria-hidden="true"></span>
-          <span>Commands</span>
-        </button>
-        <button class="tool-btn panel-toggle-btn" type="button" data-panel-key="queue" title="Open or focus Queue &amp; Status panel">
-          <span class="panel-dot" aria-hidden="true"></span>
-          <span>Queue</span>
-        </button>
-        <button class="tool-btn panel-toggle-btn" type="button" data-panel-key="logs" title="Open or focus Live Logs panel">
-          <span class="panel-dot" aria-hidden="true"></span>
-          <span>Logs</span>
-        </button>
-        <button class="tool-btn panel-toggle-btn" type="button" data-panel-key="novnc" title="Open or focus noVNC panel">
-          <span class="panel-dot" aria-hidden="true"></span>
-          <span>noVNC</span>
-        </button>
-        <button class="tool-btn panel-toggle-btn" type="button" data-panel-key="script" title="Open or focus Command Script editor panel">
-          <span class="panel-dot" aria-hidden="true"></span>
-          <span>Script</span>
-        </button>
-        <button class="tool-btn panel-toggle-btn" type="button" data-panel-key="files" title="Open or focus FileBrowser panel">
-          <span class="panel-dot" aria-hidden="true"></span>
-          <span>Files</span>
-        </button>
-        <button class="tool-btn panel-toggle-btn" type="button" data-panel-key="scheduler" title="Open or focus APScheduler configuration panel">
-          <span class="panel-dot" aria-hidden="true"></span>
-          <span>Scheduler</span>
-        </button>
+      <div class="topbar-brand-left">
+        <a class="brand" href="/">Mex Studio</a>
+        <span id="ws-badge" class="pill pill-warn">WS: Connecting...</span>
+        <span id="health-badge" class="pill pill-muted">Health: Checking...</span>
       </div>
 
-      <div class="toolbar-group layout-presets-group" aria-label="Layout Presets">
+      <div class="toolbar-group layout-presets-group" role="toolbar" aria-label="Layout Presets">
         <span class="toolbar-label">Layout</span>
         <div id="preset-combobox" class="preset-combobox">
           <input
@@ -86,6 +46,76 @@
         </div>
         <button id="save-preset-btn" class="tool-btn" type="button" disabled title="Enter a preset name to create or save">Save</button>
         <button id="reset-layout-btn" class="tool-btn" type="button" title="Reload current preset or clear all panels if no preset is selected">Reset</button>
+      </div>
+
+      <div class="topbar-brand-right">
+        <div id="panels-dropdown" class="panels-dropdown">
+          <button
+            id="panels-dropdown-btn"
+            class="tool-btn panels-dropdown-btn"
+            type="button"
+            title="Open or focus workspace panels"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="panels-dropdown-menu"
+          >
+            <span>Panels</span>
+            <span class="dropdown-caret" aria-hidden="true">&#9662;</span>
+          </button>
+          <div id="panels-dropdown-menu" class="panels-menu topbar-dropdown-menu-right hidden" role="menu" aria-label="Panels">
+            <button class="panels-menu-item panel-toggle-btn" type="button" role="menuitem" data-panel-key="commands" title="Open or focus Enqueue Commands panel">
+              <span class="panel-dot" aria-hidden="true"></span>
+              <span>Commands</span>
+            </button>
+            <button class="panels-menu-item panel-toggle-btn" type="button" role="menuitem" data-panel-key="queue" title="Open or focus Queue &amp; Status panel">
+              <span class="panel-dot" aria-hidden="true"></span>
+              <span>Queue</span>
+            </button>
+            <button class="panels-menu-item panel-toggle-btn" type="button" role="menuitem" data-panel-key="logs" title="Open or focus Live Logs panel">
+              <span class="panel-dot" aria-hidden="true"></span>
+              <span>Logs</span>
+            </button>
+            <button class="panels-menu-item panel-toggle-btn" type="button" role="menuitem" data-panel-key="novnc" title="Open or focus noVNC panel">
+              <span class="panel-dot" aria-hidden="true"></span>
+              <span>noVNC</span>
+            </button>
+            <button class="panels-menu-item panel-toggle-btn" type="button" role="menuitem" data-panel-key="script" title="Open or focus Command Script editor panel">
+              <span class="panel-dot" aria-hidden="true"></span>
+              <span>Script</span>
+            </button>
+            <button class="panels-menu-item panel-toggle-btn" type="button" role="menuitem" data-panel-key="files" title="Open or focus FileBrowser panel">
+              <span class="panel-dot" aria-hidden="true"></span>
+              <span>Files</span>
+            </button>
+            <button class="panels-menu-item panel-toggle-btn" type="button" role="menuitem" data-panel-key="scheduler" title="Open or focus APScheduler configuration panel">
+              <span class="panel-dot" aria-hidden="true"></span>
+              <span>Scheduler</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="other-tabs-dropdown" class="topbar-links-dropdown">
+          <button
+            id="other-tabs-dropdown-btn"
+            class="tool-btn topbar-dropdown-btn"
+            type="button"
+            title="Open external services in a new browser tab"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="other-tabs-dropdown-menu"
+          >
+            <span>Other tabs</span>
+            <span class="dropdown-caret" aria-hidden="true">&#9662;</span>
+          </button>
+          <nav id="other-tabs-dropdown-menu" class="panels-menu topbar-dropdown-menu-right hidden" role="menu" aria-label="External Services">
+            <a class="panels-menu-item topbar-dropdown-link" role="menuitem" href="/vnc.html?autoconnect=true" target="_blank" rel="noopener"><span>noVNC</span><span class="ext-arrow" aria-hidden="true">&#8599;</span></a>
+            <a class="panels-menu-item topbar-dropdown-link" role="menuitem" href="/files/" target="_blank" rel="noopener"><span>Files</span><span class="ext-arrow" aria-hidden="true">&#8599;</span></a>
+            <a class="panels-menu-item topbar-dropdown-link" role="menuitem" href="/webdav/download/" target="_blank" rel="noopener"><span>WebDAV</span><span class="ext-arrow" aria-hidden="true">&#8599;</span></a>
+            <a class="panels-menu-item topbar-dropdown-link" role="menuitem" href="/webdav/tmp/" target="_blank" rel="noopener"><span>Tmp</span><span class="ext-arrow" aria-hidden="true">&#8599;</span></a>
+            <a id="duckdb-link" class="panels-menu-item topbar-dropdown-link" role="menuitem" href="http://duckdb.localhost:8080/" target="_blank" rel="noopener"><span>DuckDB</span><span class="ext-arrow" aria-hidden="true">&#8599;</span></a>
+            <a id="dash-link" class="panels-menu-item topbar-dropdown-link" role="menuitem" href="http://dash.localhost:8080/?api=http" target="_blank" rel="noopener"><span>Dash</span><span class="ext-arrow" aria-hidden="true">&#8599;</span></a>
+          </nav>
+        </div>
       </div>
     </div>
   </header>

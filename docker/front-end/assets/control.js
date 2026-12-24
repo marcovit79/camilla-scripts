@@ -49,6 +49,12 @@ const wsBadge = document.getElementById("ws-badge");
 const healthBadge = document.getElementById("health-badge");
 const duckdbLink = document.getElementById("duckdb-link");
 const dashLink = document.getElementById("dash-link");
+const otherTabsDropdown = document.getElementById("other-tabs-dropdown");
+const otherTabsDropdownBtn = document.getElementById("other-tabs-dropdown-btn");
+const otherTabsDropdownMenu = document.getElementById("other-tabs-dropdown-menu");
+const panelsDropdown = document.getElementById("panels-dropdown");
+const panelsDropdownBtn = document.getElementById("panels-dropdown-btn");
+const panelsDropdownMenu = document.getElementById("panels-dropdown-menu");
 const presetCombobox = document.getElementById("preset-combobox");
 const presetNameInput = document.getElementById("preset-name-input");
 const presetDropdownBtn = document.getElementById("preset-dropdown-btn");
@@ -422,11 +428,49 @@ function renderPresetMenu({ filterText = "" } = {}) {
 }
 
 function openPresetMenu({ filterText = "" } = {}) {
+  closePanelsMenu();
+  closeOtherTabsMenu();
+  closeActiveGroupMenu();
   renderPresetMenu({ filterText });
   presetMenuOpen = true;
   presetDropdownMenu.classList.remove("hidden");
   presetNameInput.setAttribute("aria-expanded", "true");
   presetDropdownBtn.setAttribute("aria-expanded", "true");
+}
+
+let panelsMenuOpen = false;
+let otherTabsMenuOpen = false;
+
+function closePanelsMenu() {
+  if (!panelsMenuOpen) return;
+  panelsMenuOpen = false;
+  panelsDropdownMenu.classList.add("hidden");
+  panelsDropdownBtn.setAttribute("aria-expanded", "false");
+}
+
+function openPanelsMenu() {
+  closePresetMenu();
+  closeOtherTabsMenu();
+  closeActiveGroupMenu();
+  panelsMenuOpen = true;
+  panelsDropdownMenu.classList.remove("hidden");
+  panelsDropdownBtn.setAttribute("aria-expanded", "true");
+}
+
+function closeOtherTabsMenu() {
+  if (!otherTabsMenuOpen) return;
+  otherTabsMenuOpen = false;
+  otherTabsDropdownMenu.classList.add("hidden");
+  otherTabsDropdownBtn.setAttribute("aria-expanded", "false");
+}
+
+function openOtherTabsMenu() {
+  closePresetMenu();
+  closePanelsMenu();
+  closeActiveGroupMenu();
+  otherTabsMenuOpen = true;
+  otherTabsDropdownMenu.classList.remove("hidden");
+  otherTabsDropdownBtn.setAttribute("aria-expanded", "true");
 }
 
 function applyCustomPreset(name) {
@@ -807,6 +851,8 @@ class GroupHeaderActions {
   _openMenu() {
     closeActiveGroupMenu();
     closePresetMenu();
+    closePanelsMenu();
+    closeOtherTabsMenu();
 
     const specs = this._getActionSpecs().filter((s) => s.visible);
     if (!specs.length) return;
@@ -1003,8 +1049,33 @@ api.onDidActivePanelChange(syncToolbarState);
 api.onDidMaximizedGroupChange(syncToolbarState);
 
 // Toolbar button handlers
+otherTabsDropdownBtn.addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (otherTabsMenuOpen) {
+    closeOtherTabsMenu();
+  } else {
+    openOtherTabsMenu();
+  }
+});
+
+otherTabsDropdownMenu.addEventListener("click", (event) => {
+  if (event.target instanceof Element && event.target.closest("a")) {
+    closeOtherTabsMenu();
+  }
+});
+
+panelsDropdownBtn.addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (panelsMenuOpen) {
+    closePanelsMenu();
+  } else {
+    openPanelsMenu();
+  }
+});
+
 for (const btn of panelToggleButtons) {
   btn.addEventListener("click", () => {
+    closePanelsMenu();
     addOrFocusPanel(btn.dataset.panelKey);
   });
 }
@@ -1040,10 +1111,38 @@ presetDropdownBtn.addEventListener("click", (event) => {
 });
 
 document.addEventListener("pointerdown", (event) => {
-  if (!presetMenuOpen) return;
-  if (event.target instanceof Node && !presetCombobox.contains(event.target)) {
+  if (presetMenuOpen && event.target instanceof Node && !presetCombobox.contains(event.target)) {
     closePresetMenu();
   }
+  if (panelsMenuOpen && event.target instanceof Node && !panelsDropdown.contains(event.target)) {
+    closePanelsMenu();
+  }
+  if (
+    otherTabsMenuOpen &&
+    event.target instanceof Node &&
+    !otherTabsDropdown.contains(event.target)
+  ) {
+    closeOtherTabsMenu();
+  }
+});
+
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    if (panelsMenuOpen) {
+      event.preventDefault();
+      closePanelsMenu();
+    }
+    if (otherTabsMenuOpen) {
+      event.preventDefault();
+      closeOtherTabsMenu();
+    }
+  }
+});
+
+window.addEventListener("blur", () => {
+  closePanelsMenu();
+  closeOtherTabsMenu();
+  closePresetMenu();
 });
 
 savePresetBtn.addEventListener("click", () => {
