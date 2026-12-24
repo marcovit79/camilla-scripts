@@ -14,6 +14,7 @@ import {
 const LAYOUT_STORAGE_KEY = "mex_puppet_dockview_layout_v1";
 const CUSTOM_PRESETS_STORAGE_KEY = "mex_puppet_custom_presets_v1";
 const SELECTED_PRESET_STORAGE_KEY = "mex_puppet_selected_preset_v1";
+const EMBEDDED_PRESETS_URL = "/assets/embedded_preset.json";
 const SAVE_DEBOUNCE_MS = 180;
 const VALID_PLACEMENT_MODES = new Set([
   "right",
@@ -337,7 +338,53 @@ function clearSelectedPreset() {
 }
 
 let customPresets = loadCustomPresets();
+let embeddedDefaultPresetName = "";
 let presetMenuOpen = false;
+
+async function loadAndMergeEmbeddedPresets() {
+  try {
+    const res = await fetch(EMBEDDED_PRESETS_URL, { cache: "no-store" });
+    if (!res.ok) {
+      console.warn(`Failed to fetch embedded presets (${res.status}).`);
+      return;
+    }
+    const data = await res.json();
+    if (!data || typeof data !== "object" || Array.isArray(data)) return;
+
+    const rawPresets =
+      data.presets && typeof data.presets === "object" && !Array.isArray(data.presets)
+        ? data.presets
+        : {};
+
+    let injected = false;
+    for (const [name, layout] of Object.entries(rawPresets)) {
+      const trimmed = String(name || "").trim();
+      if (!trimmed) continue;
+      if (Object.prototype.hasOwnProperty.call(customPresets, trimmed)) continue;
+      if (!isValidSerializedLayout(layout)) {
+        console.warn(`Skipping invalid embedded preset "${trimmed}".`);
+        continue;
+      }
+      customPresets[trimmed] = layout;
+      injected = true;
+    }
+
+    if (injected) {
+      saveCustomPresets(customPresets);
+    }
+
+    const defaultCandidate =
+      typeof data.default_preset === "string" ? data.default_preset.trim() : "";
+    if (
+      defaultCandidate &&
+      Object.prototype.hasOwnProperty.call(customPresets, defaultCandidate)
+    ) {
+      embeddedDefaultPresetName = defaultCandidate;
+    }
+  } catch (err) {
+    console.warn("Failed to load embedded layout presets:", err);
+  }
+}
 
 function getSortedPresetNames() {
   return Object.keys(customPresets).sort((a, b) =>
@@ -473,12 +520,14 @@ function openOtherTabsMenu() {
   otherTabsDropdownBtn.setAttribute("aria-expanded", "true");
 }
 
-function applyCustomPreset(name) {
-  if (!api) return;
+function applyCustomPreset(name, { silent = false } = {}) {
+  if (!api) return false;
   const layout = customPresets[name];
   if (!isValidSerializedLayout(layout)) {
-    showToast(`Preset "${name}" is no longer compatible with current panels.`, true);
-    return;
+    if (!silent) {
+      showToast(`Preset "${name}" is no longer compatible with current panels.`, true);
+    }
+    return false;
   }
 
   isRestoringLayout = true;
@@ -486,8 +535,10 @@ function applyCustomPreset(name) {
     api.fromJSON(layout);
   } catch (err) {
     console.warn(`Failed to apply preset "${name}":`, err);
-    showToast(`Failed to load preset "${name}".`, true);
-    return;
+    if (!silent) {
+      showToast(`Failed to load preset "${name}".`, true);
+    }
+    return false;
   } finally {
     isRestoringLayout = false;
   }
@@ -497,7 +548,23 @@ function applyCustomPreset(name) {
   syncPresetSaveButton();
   syncToolbarState();
   persistLayoutNow();
-  showToast(`Loaded preset "${name}".`);
+  if (!silent) {
+    showToast(`Loaded preset "${name}".`);
+  }
+  return true;
+}
+
+function restoreDefaultLayout({ silent = false } = {}) {
+  if (
+    embeddedDefaultPresetName &&
+    Object.prototype.hasOwnProperty.call(customPresets, embeddedDefaultPresetName)
+  ) {
+    if (applyCustomPreset(embeddedDefaultPresetName, { silent })) {
+      return;
+    }
+  }
+  clearSelectedPreset();
+  applyDefaultLayout(true);
 }
 
 function saveOrCreateCurrentPreset() {
@@ -994,8 +1061,7 @@ function restoreOrInitLayout() {
     }
     localStorage.removeItem(LAYOUT_STORAGE_KEY);
   }
-  clearSelectedPreset();
-  applyDefaultLayout(true);
+  restoreDefaultLayout({ silent: true });
 }
 
 api = createDockview(dockviewRoot, {
@@ -1030,10 +1096,7 @@ api = createDockview(dockviewRoot, {
   createWatermarkComponent() {
     return new WorkspaceWatermark({
       onAddPanel: (key) => addOrFocusPanel(key),
-      onResetLayout: () => {
-        clearSelectedPreset();
-        applyDefaultLayout(true);
-      },
+      onResetLayout: () => restoreDefaultLayout(),
     });
   },
 });
@@ -1162,14 +1225,6 @@ resetLayoutBtn.addEventListener("click", () => {
   showToast("Cleared all panels.");
 });
 
-const savedSelectedPreset = loadSelectedPresetName();
-if (savedSelectedPreset && Object.prototype.hasOwnProperty.call(customPresets, savedSelectedPreset)) {
-  presetNameInput.value = savedSelectedPreset;
-} else if (savedSelectedPreset) {
-  saveSelectedPresetName("");
-}
-syncPresetSaveButton();
-
 // Shield iframes (noVNC) while dragging Dockview split sashes so pointer drag stays smooth
 const clearSashShield = () => document.body.classList.remove("dv-resizing-sash");
 dockviewRoot.addEventListener(
@@ -1192,6 +1247,20 @@ window.addEventListener("beforeunload", () => {
   }
 });
 
-// Restore saved layout (or initialize default) after container lays out, then start live store
-restoreOrInitLayout();
-store.start();
+async function bootstrapWorkspace() {
+  await loadAndMergeEmbeddedPresets();
+
+  const savedSelectedPreset = loadSelectedPresetName();
+  if (savedSelectedPreset && Object.prototype.hasOwnProperty.call(customPresets, savedSelectedPreset)) {
+    presetNameInput.value = savedSelectedPreset;
+  } else if (savedSelectedPreset) {
+    saveSelectedPresetName("");
+  }
+  syncPresetSaveButton();
+
+  // Restore saved layout (or initialize default embedded preset) after container lays out, then start live store
+  restoreOrInitLayout();
+  store.start();
+}
+
+bootstrapWorkspace();

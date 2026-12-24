@@ -1,0 +1,176 @@
+{
+  "default_preset": "Default",
+  "presets": {
+    "Default": {
+      "grid": {
+        "root": {
+          "type": "branch",
+          "data": [
+            {
+              "type": "leaf",
+              "data": {
+                "views": [
+                  "panel-commands",
+                  "panel-script"
+                ],
+                "activeView": "panel-commands",
+                "id": "20"
+              },
+              "size": 542.3333333333334
+            },
+            {
+              "type": "leaf",
+              "data": {
+                "views": [
+                  "panel-queue"
+                ],
+                "activeView": "panel-queue",
+                "id": "19"
+              },
+              "size": 542.3333333333334
+            },
+            {
+              "type": "branch",
+              "data": [
+                {
+                  "type": "leaf",
+                  "data": {
+                    "views": [
+                      "panel-logs"
+                    ],
+                    "activeView": "panel-logs",
+                    "id": "17"
+                  },
+                  "size": 397
+                },
+                {
+                  "type": "leaf",
+                  "data": {
+                    "views": [
+                      "panel-novnc"
+                    ],
+                    "activeView": "panel-novnc",
+                    "id": "22"
+                  },
+                  "size": 398
+                }
+              ],
+              "size": 543.3333333333334
+            }
+          ],
+          "size": 805
+        },
+        "width": 1648,
+        "height": 805,
+        "orientation": "HORIZONTAL"
+      },
+      "panels": {
+        "panel-commands": {
+          "id": "panel-commands",
+          "contentComponent": "commands",
+          "title": "Enqueue Commands"
+        },
+        "panel-script": {
+          "id": "panel-script",
+          "contentComponent": "script",
+          "title": "Command Script"
+        },
+        "panel-queue": {
+          "id": "panel-queue",
+          "contentComponent": "queue",
+          "title": "Queue & Status"
+        },
+        "panel-logs": {
+          "id": "panel-logs",
+          "contentComponent": "logs",
+          "title": "Live Logs"
+        },
+        "panel-novnc": {
+          "id": "panel-novnc",
+          "contentComponent": "novnc",
+          "title": "noVNC"
+        }
+      },
+      "activeGroup": "19"
+    },
+    "Scheduling": {
+      "grid": {
+        "root": {
+          "type": "branch",
+          "data": [
+            {
+              "type": "leaf",
+              "data": {
+                "views": [
+                  "panel-scheduler"
+                ],
+                "activeView": "panel-scheduler",
+                "id": "1"
+              },
+              "size": 462
+            },
+            {
+              "type": "leaf",
+              "data": {
+                "views": [
+                  "panel-files"
+                ],
+                "activeView": "panel-files",
+                "id": "2"
+              },
+              "size": 1122
+            }
+          ],
+          "size": 805
+        },
+        "width": 1594,
+        "height": 805,
+        "orientation": "HORIZONTAL"
+      },
+      "panels": {
+        "panel-files": {
+          "id": "panel-files",
+          "contentComponent": "files",
+          "title": "Files"
+        },
+        "panel-scheduler": {
+          "id": "panel-scheduler",
+          "contentComponent": "scheduler",
+          "title": "Scheduler"
+        },
+        "panel-logs": {
+          "id": "panel-logs",
+          "contentComponent": "logs",
+          "title": "Live Logs"
+        },
+        "panel-novnc": {
+          "id": "panel-novnc",
+          "contentComponent": "novnc",
+          "title": "noVNC"
+        }
+      },
+      "activeGroup": "edge-right",
+      "edgeGroups": {
+        "right": {
+          "size": 380,
+          "visible": true,
+          "collapsed": true,
+          "minimumSize": 220,
+          "collapsedSize": 44,
+          "group": {
+            "views": [
+              "panel-logs",
+              "panel-novnc"
+            ],
+            "activeView": "panel-novnc",
+            "id": "edge-right",
+            "headerPosition": "right"
+          },
+          "autoReveal": true,
+          "autoHide": true
+        }
+      }
+    }
+  }
+}
+
