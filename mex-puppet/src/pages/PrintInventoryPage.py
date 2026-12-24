@@ -47,7 +47,7 @@ class PrintInventoryPage:
     includi_precaricati_y_pos = self.canvas_wrapper.get_word_position_inside_line( "^.*Includi precancellati.*$", "Includi" )
     precancellati_select_pos = { 'x': x_ref, 'y': includi_precaricati_y_pos['center']['y'] }
 
-    print_opt_pos = self.canvas_wrapper.get_line_position(r"^Opzioni$")
+    print_opt_pos = self.canvas_wrapper.get_word_position_inside_line(r"^.*Opzioni$", "Opzioni")
     stampa_ext_pos = self.canvas_wrapper.get_word_position_inside_line( r"^stampa.*Stampa$", r"Stampa" )
     close_ext_pos = self.canvas_wrapper.get_close_button_position()
     
