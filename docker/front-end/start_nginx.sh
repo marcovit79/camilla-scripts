@@ -17,7 +17,18 @@ case "$PLACEMENT_MODE" in
     PLACEMENT_MODE="right"
     ;;
 esac
-printf 'window.__FRONTEND_CONFIG__ = { newPanelsPlacementMode: "%s" };\n' "$PLACEMENT_MODE" > /tmp/frontend_config.js
+
+ANALYTIC_ENABLED=false
+PROFILES_NORMALIZED=$(printf '%s' "${COMPOSE_PROFILES:-}" | tr ',' ' ')
+for profile in $PROFILES_NORMALIZED; do
+  if [ "$profile" = "analytic" ]; then
+    ANALYTIC_ENABLED=true
+    break
+  fi
+done
+
+printf 'window.__FRONTEND_CONFIG__ = { newPanelsPlacementMode: "%s", analyticEnabled: %s };\n' \
+  "$PLACEMENT_MODE" "$ANALYTIC_ENABLED" > /tmp/frontend_config.js
 
 (cd /app/filebrowser && exec /app/filebrowser/filebrowser -c /app/filebrowser/config.yaml >/tmp/filebrowser.log 2>&1) &
 FB_PID=$!

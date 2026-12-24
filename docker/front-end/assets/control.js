@@ -65,10 +65,22 @@ const resetLayoutBtn = document.getElementById("reset-layout-btn");
 const toastContainer = document.getElementById("toast-container");
 const panelToggleButtons = [...document.querySelectorAll(".panel-toggle-btn")];
 
-// Dynamic port-aware DuckDB & Dash URLs
-const currentPort = window.location.port ? `:${window.location.port}` : "";
-duckdbLink.href = `${window.location.protocol}//duckdb.localhost${currentPort}/`;
-dashLink.href = `${window.location.protocol}//dash.localhost${currentPort}/?api=http`;
+// Conditional, port-aware DuckDB & Dash links (shown only when COMPOSE_PROFILES includes "analytic")
+const ANALYTIC_ENABLED = Boolean(window.__FRONTEND_CONFIG__?.analyticEnabled);
+if (ANALYTIC_ENABLED) {
+  const currentPort = window.location.port ? `:${window.location.port}` : "";
+  if (duckdbLink) {
+    duckdbLink.href = `${window.location.protocol}//duckdb.localhost${currentPort}/`;
+    duckdbLink.classList.remove("hidden");
+  }
+  if (dashLink) {
+    dashLink.href = `${window.location.protocol}//dash.localhost${currentPort}/?api=http`;
+    dashLink.classList.remove("hidden");
+  }
+} else {
+  duckdbLink?.remove();
+  dashLink?.remove();
+}
 
 const store = new ControlStore();
 
