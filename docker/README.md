@@ -4,7 +4,7 @@ This directory contains the Docker build definitions, process manager configurat
 
 1. **`front-end` (`docker/front-end/`)** *(base service — always enabled)*: Nginx reverse proxy, landing dashboard, and WebDAV gateway on port `8080` (container port `6080`).
 2. **`mex-puppet` (`docker/mex-puppet/`)** *(base service — always enabled)*: Virtual X11 desktop, Firefox + Selenium + OCR environment, and noVNC/websockify server (`:6081` internal).
-3. **`csv-db` (`docker/csv-db/`)** *(`analytic` profile)*: Standalone DuckDB 1.5.6 service that recursively discovers exported `.csv` files in the shared `mex_puppet_files` volume (`/app/files/downloads`), incrementally loads them into unified zone-map-sorted in-memory DuckDB tables (`<group>_all`), registers latest-snapshot views (`<group>`) and custom SQL scripts (`csv-db/sql/`), and exposes DuckDB UI and Dash.
+3. **`csv-db` (`docker/csv-db/`)** *(`analytic` profile)*: Standalone DuckDB 1.5.6 service that recursively discovers exported `.csv` files in the shared `mex_puppet_files` volume (`/app/files/downloads`), incrementally loads them into unified zone-map-sorted DuckDB tables (`<group>_all`) persisted at `/app/files/duckdb/csv_db.duckdb`, registers latest-snapshot views (`<group>`) and custom SQL scripts (`csv-db/sql/`), and exposes DuckDB UI and Dash.
 
 Enable or disable the `analytic` profile via `COMPOSE_PROFILES=analytic` (or `COMPOSE_PROFILES=` to disable) in `.env`, or pass `--profile analytic` with `docker compose`.
 
@@ -84,7 +84,7 @@ When the container starts, `supervisord` launches five programs in priority orde
 
 ### Behavior
 - Recursively scans `/app/files/downloads` (`DOWNLOAD_DIR`) on startup and every `REFRESH_INTERVAL_SEC` seconds (default `30s`) whenever CSV or SQL files change.
-- Incrementally loads exported CSVs into unified zone-map-sorted in-memory DuckDB tables (`<group>_all`, tracked via `_csv_loaded_files`), registers latest-snapshot views (`<group>`), and executes custom `.sql` scripts in `/app/sql` (`SQL_SCRIPT_DIR`) in alphabetical order.
+- Incrementally loads exported CSVs into unified zone-map-sorted DuckDB tables (`<group>_all`, tracked via `_csv_loaded_files`) persisted in `/app/files/duckdb/csv_db.duckdb` (`DATABASE_PATH`), registers latest-snapshot views (`<group>`), and executes custom `.sql` scripts in `/app/sql` (`SQL_SCRIPT_DIR`) in alphabetical order.
 - Starts DuckDB's embedded UI server on `localhost:4213` (`DUCKDB_UI_INTERNAL_PORT`) and forwards `0.0.0.0:4214` (`DUCKDB_UI_PROXY_PORT`) internally to `localhost:4213` so `front-end`'s Nginx (`http://duckdb.localhost:8080/`) can connect without exposing any extra port on the host.
 - Starts the `gropaul/dash` HTTP server on `0.0.0.0:4200` (`DASH_HOST` / `DASH_PORT`) so `front-end`'s Nginx (`http://dash.localhost:8080/`) can proxy the Dash visual SQL workbench and dashboard UI.
 - See [`csv-db/README.md`](../csv-db/README.md) and [`csv-db/design.md`](../csv-db/design.md) for full details.
@@ -95,7 +95,7 @@ When the container starts, `supervisord` launches five programs in priority orde
 
 | Volume / Mount | Container (`front-end`) | Container (`mex-puppet`) | Container (`csv-db`) | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
-| `mex_puppet_files` *(named volume)* | `/app/files` (R/W) | `/app/files` (R/W) | `/app/files` (R/W) | Shared storage containing `downloads/` (exported `.csv`/`.rtf`/`.xlsx`, served via `/webdav/download/` and loaded by `csv-db`) and `tmp/` (`<canvas>` PNG screenshots and OCR CSVs, served via `/webdav/tmp/`). |
+| `mex_puppet_files` *(named volume)* | `/app/files` (R/W) | `/app/files` (R/W) | `/app/files` (R/W) | Shared storage containing `downloads/` (exported `.csv`/`.rtf`/`.xlsx`, served via `/webdav/download/` and loaded by `csv-db`), `tmp/` (`<canvas>` PNG screenshots and OCR CSVs, served via `/webdav/tmp/`), `scripts/` (command scripts), and `duckdb/` (persistent `csv_db.duckdb` database file). |
 | `dash_data` *(named volume)* | — | — | `/home/appuser/.duckdb/extension_data/dash` (R/W) | Persistent storage for `gropaul/dash` saved canvases, queries, and dashboards (`dash.duckdb`). |
 | `./mex-puppet/src` *(dev bind mount)* | — | `/app/src` (R/W) | — | Live-mounts the Python automation and FastAPI control server source code (`docker-compose.develop.yml`, enabled when `DEVELOP=true` in `./build_and_run.sh`). |
 | `./mex-puppet/scripts` *(dev bind mount)* | `/app/files/scripts` (R/W) | `/app/files/scripts` (R/W) | — | Nested dev bind mount over `/app/files/scripts` (`docker-compose.develop.yml`, enabled when `DEVELOP=true` in `./build_and_run.sh`). In non-dev mode, `/app/files/scripts` uses `mex_puppet_files` and seeds missing files / overrides bundled `*.cmds` from `/app/scripts` on startup. |

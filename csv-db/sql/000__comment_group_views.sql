@@ -539,3 +539,49 @@ COMMENT ON COLUMN articles_categories_all."Codice_padre" IS 'Codice della macro-
 COMMENT ON COLUMN articles_categories_all."Descrizione_padre" IS 'Descrizione della macro-categoria padre (es. ALIMENTARE FRESCO).';
 COMMENT ON COLUMN articles_categories_all."Creazione" IS 'Data creazione categoria in Mexal (dd/MM/yyyy).';
 COMMENT ON COLUMN articles_categories_all."Aggiornamento" IS 'Data ultimo aggiornamento categoria in Mexal (dd/MM/yyyy).';
+
+=== Commenti vista e colonne: warehouse_journal (ultimo snapshot)
+COMMENT ON VIEW warehouse_journal IS 'Ultimo snapshot esportato del giornale di magazzino Mexal (da stampa -GIORMAG).';
+COMMENT ON COLUMN warehouse_journal."file_name" IS 'Nome del file CSV sorgente del giornale di magazzino esportato da Mexal.';
+COMMENT ON COLUMN warehouse_journal."row_number" IS 'Numero progressivo della riga nel file CSV sorgente (1-based).';
+COMMENT ON COLUMN warehouse_journal."date_from" IS 'Data inizio periodo del giornale di magazzino estratta dal nome file (YYYY-MM-DD).';
+COMMENT ON COLUMN warehouse_journal."date_to" IS 'Data fine periodo del giornale di magazzino estratta dal nome file (YYYY-MM-DD).';
+COMMENT ON COLUMN warehouse_journal."export_ts" IS 'Timestamp di esportazione estratto dal nome file (YYYY-MM-DD HH:MM).';
+COMMENT ON COLUMN warehouse_journal."Data" IS 'Data del movimento/documento di magazzino (dd/MM/yyyy).';
+COMMENT ON COLUMN warehouse_journal."Documento" IS 'Identificativo completo del documento di magazzino (sigla, serie e numero).';
+COMMENT ON COLUMN warehouse_journal."Sigla_documento" IS 'Sigla tipo documento di magazzino Mexal (es. CO, BF, FT, IN).';
+COMMENT ON COLUMN warehouse_journal."Cod_causale" IS 'Codice causale del movimento di magazzino Mexal.';
+COMMENT ON COLUMN warehouse_journal."Causale" IS 'Descrizione della causale del movimento di magazzino.';
+COMMENT ON COLUMN warehouse_journal."Cod_cliente_fornitore" IS 'Codice conto cliente/fornitore nel Piano dei Conti Mexal (join con suppliers.PCCOD per i fornitori).';
+COMMENT ON COLUMN warehouse_journal."Codice_articolo" IS 'Codice articolo / SKU (join con articles_1_anag.ARCOD).';
+COMMENT ON COLUMN warehouse_journal."Descrizione_articolo" IS 'Descrizione dell''articolo riportata nel movimento di magazzino.';
+COMMENT ON COLUMN warehouse_journal."Quantita" IS 'Quantita movimentata (VARCHAR con virgola decimale).';
+COMMENT ON COLUMN warehouse_journal."UM" IS 'Unita di misura dell''articolo movimentato (es. pz, kg, lt).';
+COMMENT ON COLUMN warehouse_journal."Valore" IS 'Valore economico del movimento di magazzino (VARCHAR con virgola decimale).';
+COMMENT ON COLUMN warehouse_journal."Valuta" IS 'Codice/descrizione valuta del movimento (es. Eur).';
+COMMENT ON COLUMN warehouse_journal."Segno_movimento" IS 'Segno algebrico del movimento di magazzino (+ / -).';
+COMMENT ON COLUMN warehouse_journal."Tipo_movimento" IS 'Tipo movimento di magazzino (es. Carico, Scarico).';
+COMMENT ON COLUMN warehouse_journal."Magazzino" IS 'Codice magazzino Mexal interessato dal movimento.';
+
+=== Commenti tabella e colonne: warehouse_journal_all (storico completo)
+COMMENT ON TABLE warehouse_journal_all IS 'Tabella storica unificata di tutti gli snapshot del giornale di magazzino Mexal.';
+COMMENT ON COLUMN warehouse_journal_all."file_name" IS 'Nome del file CSV sorgente del giornale di magazzino esportato da Mexal.';
+COMMENT ON COLUMN warehouse_journal_all."row_number" IS 'Numero progressivo della riga nel file CSV sorgente (1-based).';
+COMMENT ON COLUMN warehouse_journal_all."date_from" IS 'Data inizio periodo del giornale di magazzino estratta dal nome file (YYYY-MM-DD).';
+COMMENT ON COLUMN warehouse_journal_all."date_to" IS 'Data fine periodo del giornale di magazzino estratta dal nome file (YYYY-MM-DD).';
+COMMENT ON COLUMN warehouse_journal_all."export_ts" IS 'Timestamp di esportazione estratto dal nome file (YYYY-MM-DD HH:MM).';
+COMMENT ON COLUMN warehouse_journal_all."Data" IS 'Data del movimento/documento di magazzino (dd/MM/yyyy).';
+COMMENT ON COLUMN warehouse_journal_all."Documento" IS 'Identificativo completo del documento di magazzino (sigla, serie e numero).';
+COMMENT ON COLUMN warehouse_journal_all."Sigla_documento" IS 'Sigla tipo documento di magazzino Mexal (es. CO, BF, FT, IN).';
+COMMENT ON COLUMN warehouse_journal_all."Cod_causale" IS 'Codice causale del movimento di magazzino Mexal.';
+COMMENT ON COLUMN warehouse_journal_all."Causale" IS 'Descrizione della causale del movimento di magazzino.';
+COMMENT ON COLUMN warehouse_journal_all."Cod_cliente_fornitore" IS 'Codice conto cliente/fornitore nel Piano dei Conti Mexal (join con suppliers.PCCOD per i fornitori).';
+COMMENT ON COLUMN warehouse_journal_all."Codice_articolo" IS 'Codice articolo / SKU (join con articles_1_anag.ARCOD).';
+COMMENT ON COLUMN warehouse_journal_all."Descrizione_articolo" IS 'Descrizione dell''articolo riportata nel movimento di magazzino.';
+COMMENT ON COLUMN warehouse_journal_all."Quantita" IS 'Quantita movimentata (VARCHAR con virgola decimale).';
+COMMENT ON COLUMN warehouse_journal_all."UM" IS 'Unita di misura dell''articolo movimentato (es. pz, kg, lt).';
+COMMENT ON COLUMN warehouse_journal_all."Valore" IS 'Valore economico del movimento di magazzino (VARCHAR con virgola decimale).';
+COMMENT ON COLUMN warehouse_journal_all."Valuta" IS 'Codice/descrizione valuta del movimento (es. Eur).';
+COMMENT ON COLUMN warehouse_journal_all."Segno_movimento" IS 'Segno algebrico del movimento di magazzino (+ / -).';
+COMMENT ON COLUMN warehouse_journal_all."Tipo_movimento" IS 'Tipo movimento di magazzino (es. Carico, Scarico).';
+COMMENT ON COLUMN warehouse_journal_all."Magazzino" IS 'Codice magazzino Mexal interessato dal movimento.';

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+import os
 from typing import Any
 
 import duckdb
@@ -52,6 +53,11 @@ class SqlClient:
     if self._conn is not None:
       self._isConnected = True
       return
+
+    if self._databasePath and self._databasePath != ":memory:":
+      parent_dir = os.path.dirname(os.path.abspath(self._databasePath))
+      if parent_dir:
+        os.makedirs(parent_dir, exist_ok=True)
 
     print(f"Connecting to DuckDB database '{self._databasePath}' ...")
     self._conn = duckdb.connect(self._databasePath)

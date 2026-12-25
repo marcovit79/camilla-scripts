@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import re
 
-from CsvGroup import CsvGroup
 from CsvInfo import CsvInfo
 
 
@@ -43,9 +42,18 @@ class Csv2ViewTransformer:
     """
     Sanitizes all CSV header column names and deduplicates them case-insensitively
     against reserved metadata columns (`file_name`, `row_number`, and any
-    filename-derived columns such as `reference_date`, `export_ts`).
+    filename-derived columns such as `reference_date`, `date_from`, `date_to`,
+    `export_ts`).
     """
-    seen = {"file_name", "row_number", "reference_date", "export_ts"}
+    seen = {
+      "file_name",
+      "row_number",
+      "reference_date",
+      "date_from",
+      "date_to",
+      "export_ts",
+    }
+    seen.update(col.lower() for col in self._csvInfo.groupName.getMetadataColumns())
     data_cols: list[str] = []
 
     for raw_col in self._csvInfo.headerNames:
@@ -106,10 +114,9 @@ class Csv2ViewTransformer:
       ("file_name", "VARCHAR"),
       ("row_number", "BIGINT"),
     ]
-    if self._csvInfo.groupName is CsvGroup.INVENTORY and "reference_date" in self._csvInfo.nameArgs:
-      cols.append(("reference_date", "VARCHAR"))
-    if "export_ts" in self._csvInfo.nameArgs:
-      cols.append(("export_ts", "VARCHAR"))
+    for meta_col in self._csvInfo.groupName.getMetadataColumns():
+      if meta_col in self._csvInfo.nameArgs:
+        cols.append((meta_col, "VARCHAR"))
 
     for col in self._getSanitizedColumns():
       cols.append((col, "VARCHAR"))

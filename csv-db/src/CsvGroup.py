@@ -6,6 +6,7 @@ from datetime import datetime
 from enum import Enum
 import os
 import re
+from typing import Mapping
 
 from errors import InvalidFileName
 
@@ -46,6 +47,16 @@ class CsvGroup(Enum):
       re.IGNORECASE,
     ),
     ("Codice_articolo", "reference_date", "export_ts"),
+    ("reference_date", "export_ts"),
+  )
+  WAREHOUSE_JOURNAL = (
+    "warehouse_journal",
+    re.compile(
+      r"^warehouse_journal_(?P<date_from>\d{8})_(?P<date_to>\d{8})_(?P<export_date>\d{4}-\d{2}-\d{2})_(?P<export_time>\d{2}-\d{2})\.csv$",
+      re.IGNORECASE,
+    ),
+    ("Codice_articolo", "date_from", "date_to", "export_ts"),
+    ("date_from", "date_to", "export_ts"),
   )
   SUPPLIERS = (
     "suppliers",
@@ -77,10 +88,12 @@ class CsvGroup(Enum):
     group_name: str,
     filename_regex: re.Pattern,
     sort_columns: tuple[str, ...] = (),
+    metadata_columns: tuple[str, ...] = ("export_ts",),
   ):
     self._group_name = group_name
     self._filename_regex = filename_regex
     self._sort_columns = sort_columns
+    self._metadata_columns = metadata_columns
 
   @staticmethod
   def selectGroupByFileName(fullName: str) -> "CsvGroup":
@@ -117,6 +130,39 @@ class CsvGroup(Enum):
     """
     return self._sort_columns
 
+  def getMetadataColumns(self) -> tuple[str, ...]:
+    """
+    Returns the ordered tuple of synthetic filename-derived metadata column names
+    for this group (e.g. `('export_ts',)`, `('reference_date', 'export_ts')`, or
+    `('date_from', 'date_to', 'export_ts')`).
+    """
+    return self._metadata_columns
+
+  def getLatestSnapshotKey(
+    self, args: Mapping[str, str], fullName: str = ""
+  ) -> tuple[str, ...]:
+    """
+    Returns a comparable tuple used to select the most recent snapshot file for
+    this group when creating the `<group>` latest view.
+    """
+    if self is CsvGroup.INVENTORY:
+      return (
+        args.get("reference_date", ""),
+        args.get("export_ts", ""),
+        fullName,
+      )
+    if self is CsvGroup.WAREHOUSE_JOURNAL:
+      return (
+        args.get("date_to", ""),
+        args.get("date_from", ""),
+        args.get("export_ts", ""),
+        fullName,
+      )
+    return (
+      args.get("export_ts", ""),
+      fullName,
+    )
+
   def parseFileName(self, fullName: str) -> dict[str, str]:
     """
     Extracts structured metadata tokens embedded in `fullName` via regular expressions
@@ -146,6 +192,36 @@ class CsvGroup(Enum):
         ) from exc
       result["reference_date"] = ref_dt.strftime("%Y-%m-%d")
 
+    if "date_from" in groups:
+      raw_from = groups["date_from"]
+      try:
+        from_dt = datetime.strptime(raw_from, "%Y%m%d")
+      except ValueError as exc:
+        raise InvalidFileName(
+          f"Invalid date_from '{raw_from}' in file '{basename}': {exc}"
+        ) from exc
+      result["date_from"] = from_dt.strftime("%Y-%m-%d")
+
+    if "date_to" in groups:
+      raw_to = groups["date_to"]
+      try:
+        to_dt = datetime.strptime(raw_to, "%Y%m%d")
+      except ValueError as exc:
+        raise InvalidFileName(
+          f"Invalid date_to '{raw_to}' in file '{basename}': {exc}"
+        ) from exc
+      result["date_to"] = to_dt.strftime("%Y-%m-%d")
+
+    if (
+      "date_from" in result
+      and "date_to" in result
+      and result["date_from"] > result["date_to"]
+    ):
+      raise InvalidFileName(
+        f"Invalid date range in file '{basename}': "
+        f"date_from '{result['date_from']}' is after date_to '{result['date_to']}'."
+      )
+
     export_date = groups.get("export_date", "")
     export_time = groups.get("export_time", "")
     try:
@@ -169,12 +245,9 @@ class CsvGroup(Enum):
       return []
 
     projections: list[str] = []
-    if self is CsvGroup.INVENTORY and "reference_date" in args:
-      escaped_ref = str(args["reference_date"]).replace("'", "''")
-      projections.append(f"'{escaped_ref}' AS \"reference_date\"")
-
-    if "export_ts" in args:
-      escaped_ts = str(args["export_ts"]).replace("'", "''")
-      projections.append(f"'{escaped_ts}' AS \"export_ts\"")
+    for col in self._metadata_columns:
+      if col in args:
+        escaped_val = str(args[col]).replace("'", "''")
+        projections.append(f"'{escaped_val}' AS \"{col}\"")
 
     return projections

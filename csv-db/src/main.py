@@ -297,6 +297,11 @@ def main(argv: list[str] | None = None) -> None:
     f"refresh_interval={args.refresh_interval}s) ..."
   )
 
+  if args.database_path and args.database_path != ":memory:":
+    db_parent_dir = os.path.dirname(os.path.abspath(args.database_path))
+    if db_parent_dir:
+      os.makedirs(db_parent_dir, exist_ok=True)
+
   db_connection = duckdb.connect(args.database_path)
   initializer = DuckDbInitializer(
     csvFolder=args.csv_folder,

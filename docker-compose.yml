@@ -46,7 +46,7 @@ services:
     environment:
       - DOWNLOAD_DIR=/app/files/downloads
       - SQL_SCRIPT_DIR=/app/sql
-      - "DATABASE_PATH=:memory:"
+      - DATABASE_PATH=/app/files/duckdb/csv_db.duckdb
       - REFRESH_INTERVAL_SEC=30
       - RECREATE_TABLES=false
       - DUCKDB_UI_ENABLED=true

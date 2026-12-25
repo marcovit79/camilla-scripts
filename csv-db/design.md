@@ -22,6 +22,7 @@ classDiagram
     +ARTICLE_1_ANAGRAPHIC
     +ARTICLE_5_PRICES
     +INVENTORY
+    +WAREHOUSE_JOURNAL
     +SUPPLIERS
     +ARTICLES_NATURES
     +ARTICLES_CATEGORIES
@@ -29,6 +30,8 @@ classDiagram
     +[static] selectGroupByFileName( string fullName ) CsvGroup
     +getGroupName() string
     +getSortColumns() string[]
+    +getMetadataColumns() string[]
+    +getLatestSnapshotKey( Map~string,string~ args, string fullName ) string[]
     +parseFileName( string fullName ) Map~string,string~
     +defineViewColumnsFromFileNameArgs( Map~string,string~ args ) string[]
   }
@@ -161,11 +164,12 @@ Enumeration representing the supported Mexal CSV export categories:
 - `ARTICLE_1_ANAGRAPHIC` (`articles_1_anag_<YYYY-MM-DD>_<HH-MM>.csv` -> `articles_1_anag`)
 - `ARTICLE_5_PRICES` (`articles_5_prices_<YYYY-MM-DD>_<HH-MM>.csv` -> `articles_5_prices`)
 - `INVENTORY` (`inventory_<YYYYMMDD>_<YYYY-MM-DD>_<HH-MM>.csv` -> `inventory`)
+- `WAREHOUSE_JOURNAL` (`warehouse_journal_<YYYYMMDD>_<YYYYMMDD>_<YYYY-MM-DD>_<HH-MM>.csv` -> `warehouse_journal`)
 - `SUPPLIERS` (`(?:fornitori|suppliers)_<YYYY-MM-DD>_<HH-MM>.csv` -> `suppliers`)
 - `ARTICLES_NATURES` (`articles_natures_<YYYY-MM-DD>_<HH-MM>.csv` -> `articles_natures`)
 - `ARTICLES_CATEGORIES` (`articles_categories_<YYYY-MM-DD>_<HH-MM>.csv` -> `articles_categories`)
 
-Validates filenames, parses `reference_date` / `export_ts` metadata, and generates DuckDB SQL projection expressions for synthetic metadata columns.
+Validates filenames, parses `reference_date` / `date_from` / `date_to` / `export_ts` metadata, computes latest-snapshot sort keys, and generates DuckDB SQL projection expressions for synthetic metadata columns.
 
 ### 3. `CsvInfo` (`CsvInfo.py`)
 Immutable value object storing `fullName`, `fullPath`, `groupName`, `nameArgs`, `headerNames`, detected `encoding` (`utf-8` or `cp1252`), and `hasTrailingDelimiter`.
@@ -174,8 +178,8 @@ Immutable value object storing `fullName`, `fullPath`, `groupName`, `nameArgs`, 
 Recursively scans `csvFolder` (skipping `tmp/` and hidden directories), detects file encoding (`utf-8` with fallback to `cp1252`), parses the `;`-delimited header line (handling trailing delimiters), and returns `CsvInfo` objects.
 
 ### 5. `Csv2ViewTransformer` & `Csv2ViewTransformerFactory`
-Validates `CsvInfo` metadata, sanitizes SQL identifiers (avoiding collisions with `file_name`, `row_number`, `reference_date`, `export_ts`), and generates:
-- `CREATE TABLE IF NOT EXISTS "<group>_all" (...)`: Physical table schema with metadata columns (`file_name VARCHAR`, `row_number BIGINT`, optional `reference_date VARCHAR`, `export_ts VARCHAR`) and sanitized `VARCHAR` CSV columns.
+Validates `CsvInfo` metadata, sanitizes SQL identifiers (avoiding collisions with `file_name`, `row_number`, `reference_date`, `date_from`, `date_to`, `export_ts`), and generates:
+- `CREATE TABLE IF NOT EXISTS "<group>_all" (...)`: Physical table schema with metadata columns (`file_name VARCHAR`, `row_number BIGINT`, group-specific filename metadata such as `reference_date`, `date_from`, `date_to`, `export_ts` as `VARCHAR`) and sanitized `VARCHAR` CSV columns.
 - `INSERT INTO "<group>_all" BY NAME SELECT ... FROM read_csv(...)`: Loads each CSV file directly into its unified group table with pre-computed `row_number` and filename-derived metadata.
 
 ### 6. `SqlClient` (`SqlClient.py`)
@@ -193,7 +197,7 @@ Orchestrates:
 5. Italian-locale UTF-8 `;`-delimited CSV export via `exportViewToCsv()`.
 
 ### 9. Standalone Daemon & UI Server (`main.py`)
-- Opens a long-lived DuckDB connection (`DATABASE_PATH`, default `:memory:`).
+- Opens a long-lived DuckDB connection (`DATABASE_PATH`, `/app/files/duckdb/csv_db.duckdb` in Docker Compose or `:memory:` by default on the CLI), creating the parent directory if needed.
 - Performs an initial `DuckDbInitializer.updateTablesFromFiles()` pass on startup.
 - Starts DuckDB's built-in UI server (`SET ui_local_port = 4213; CALL start_ui_server();`) and launches `TcpLoopbackProxy` (`0.0.0.0:4214 -> localhost:4213`) so `front-end`'s Nginx (`http://duckdb.localhost:8080/`) can reach DuckDB's loopback-only HTTP server over the internal Docker network without publishing a separate host port.
 - Loads the `gropaul/dash` community extension (`LOAD dash; CALL start_dash('0.0.0.0', 4200, ...);`) on the same DuckDB connection so Dash queries the same live CSV/SQL views and is reachable through `front-end`'s Nginx at `http://dash.localhost:8080/`.
@@ -208,7 +212,7 @@ Orchestrates:
 | :--- | :--- | :--- | :--- |
 | `DOWNLOAD_DIR` | `--csv-folder` | `/app/files/downloads` | Shared `mex_puppet_files` volume downloads path scanned recursively for `.csv` files. |
 | `SQL_SCRIPT_DIR` | `--sql-script-folder` | `/app/sql` (`csv-db/sql`) | Directory containing custom `.sql` scripts executed after CSV view registration. |
-| `DATABASE_PATH` | `--database-path` | `:memory:` | DuckDB database path (`:memory:` or a `.duckdb` file path). |
+| `DATABASE_PATH` | `--database-path` | `/app/files/duckdb/csv_db.duckdb` *(Docker)* / `:memory:` *(CLI)* | DuckDB database path (`.duckdb` file path or `:memory:`). |
 | `REFRESH_INTERVAL_SEC` | `--refresh-interval` | `30` | Polling interval (seconds) for detecting CSV/SQL changes (`0` disables polling). |
 | `RECREATE_TABLES` | `--recreate-tables` / `--no-recreate-tables` | `false` | Force full reload of all `<group>_all` tables on refresh (`false` incrementally syncs new/modified/deleted CSVs). |
 | `DUCKDB_UI_ENABLED` | `--ui` / `--no-ui` | `true` | Enable or disable the embedded DuckDB UI HTTP server. |

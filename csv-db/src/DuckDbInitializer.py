@@ -205,11 +205,19 @@ class DuckDbInitializer:
         "file_size" BIGINT,
         "mtime_ns" BIGINT,
         "reference_date" VARCHAR,
+        "date_from" VARCHAR,
+        "date_to" VARCHAR,
         "export_ts" VARCHAR,
         "loaded_at" TIMESTAMP
       )
       """
     )
+    existing_cols = self._getTableColumns(self.METADATA_TABLE)
+    for col_name in ("date_from", "date_to"):
+      if col_name not in existing_cols:
+        self._sqlClient.doSql(
+          f'ALTER TABLE "{self.METADATA_TABLE}" ADD COLUMN IF NOT EXISTS "{col_name}" VARCHAR'
+        )
 
   def _syncGroupTable(
     self, csvGroup: CsvGroup, csvFiles: list[CsvInfo]
@@ -327,8 +335,8 @@ class DuckDbInitializer:
         f"""
         INSERT OR REPLACE INTO "{self.METADATA_TABLE}" (
           "file_name", "group_name", "full_path", "file_size", "mtime_ns",
-          "reference_date", "export_ts", "loaded_at"
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+          "reference_date", "date_from", "date_to", "export_ts", "loaded_at"
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         """,
         [
           fname,
@@ -337,6 +345,8 @@ class DuckDbInitializer:
           file_size,
           mtime_ns,
           info.nameArgs.get("reference_date"),
+          info.nameArgs.get("date_from"),
+          info.nameArgs.get("date_to"),
           info.nameArgs.get("export_ts"),
         ],
       )
@@ -369,21 +379,17 @@ class DuckDbInitializer:
     self, csvGroup: CsvGroup, csvFiles: list[CsvInfo]
   ) -> None:
     """
-    Selects the CsvInfo in `csvFiles` with the latest `reference_date` and
-    `export_ts` extraction timestamp, and creates or replaces a group view named
-    `<csvGroup.getGroupName()>` filtering `<group>_all` to that snapshot's
-    `file_name`.
+    Selects the most recent CsvInfo in `csvFiles` according to
+    `csvGroup.getLatestSnapshotKey(...)` and creates or replaces a group view
+    named `<csvGroup.getGroupName()>` filtering `<group>_all` to that
+    snapshot's `file_name`.
     """
     if not csvFiles:
       return
 
     latest_csv = max(
       csvFiles,
-      key=lambda info: (
-        info.nameArgs.get("reference_date", ""),
-        info.nameArgs.get("export_ts", ""),
-        info.fullName,
-      ),
+      key=lambda info: csvGroup.getLatestSnapshotKey(info.nameArgs, info.fullName),
     )
     group_view_name = csvGroup.getGroupName()
     group_table_name = f"{group_view_name}_all"
@@ -525,6 +531,12 @@ class DuckDbInitializer:
         self._executeAllSqlScripts()
       else:
         print("No supported CSV groups were registered; skipping SQL scripts.")
+
+      if self._databasePath and self._databasePath != ":memory:":
+        try:
+          self._sqlClient.doSql("CHECKPOINT")
+        except Exception as exc:
+          print(f"Skipping CHECKPOINT (active concurrent transaction): {exc}")
     finally:
       if self._sqlClient is not None:
         self._sqlClient.close()

@@ -10,7 +10,7 @@
 
 - **Automatic Recursive CSV Discovery**: Scans `DOWNLOAD_DIR` (including dated subdirectories such as `2026-12-12/`, while skipping `tmp/` and hidden folders) and automatically detects UTF-8 vs Windows-1252 (`cp1252`) file encoding.
 - **Unified In-Memory Group Tables & Latest Views**:
-  - **Unified Historical Group Table (`<group>_all`)**: Loads all `;`-delimited CSV snapshots for each group directly into a single columnar in-memory DuckDB table with pre-computed `file_name`, `row_number`, and filename-derived metadata (`reference_date`, `export_ts`), sorted by the group's primary key columns for tight DuckDB min/max zone maps (preserving leading zeros and Italian number formatting as `VARCHAR`).
+  - **Unified Historical Group Table (`<group>_all`)**: Loads all `;`-delimited CSV snapshots for each group directly into a single columnar DuckDB table (persisted to `/app/files/duckdb/csv_db.duckdb` in Docker Compose, or `:memory:` when run locally with defaults) with pre-computed `file_name`, `row_number`, and filename-derived metadata (`reference_date`, `date_from`, `date_to`, `export_ts`), sorted by the group's primary key columns for tight DuckDB min/max zone maps (preserving leading zeros and Italian number formatting as `VARCHAR`).
   - **Latest-Snapshot Group View (`<group>`)**: Lightweight view filtering `<group>_all` to the most recent snapshot's `file_name`.
   - **Incremental Sync (`_csv_loaded_files`)**: Tracks file `(size, mtime_ns)` metadata in DuckDB so workspace refreshes only load new/modified CSVs and remove rows for deleted CSVs.
 - **Custom SQL Views (`sql/`)**: Automatically loads and executes all `.sql` scripts in `SQL_SCRIPT_DIR` in alphabetical order (statements separated by `===` header lines), such as view/column comments in [`sql/000__comment_group_views.sql`](./sql/000__comment_group_views.sql) and `foglio_articoli_no_formule` / `foglio_articoli` from [`sql/001__compute_foglio_articoli.sql`](./sql/001__compute_foglio_articoli.sql).
@@ -31,7 +31,8 @@ csv-db/
 ├── sql/
 │   ├── 000__comment_group_views.sql           # DuckDB COMMENT ON VIEW/COLUMN metadata for all group views (<group> & <group>_all)
 │   ├── 001__compute_foglio_articoli.sql       # Custom DuckDB views (foglio_articoli_no_formule, foglio_articoli)
-│   └── 002__inventory_description_changes.sql # Per-article before/after description change history (inventory_description_changes)
+│   ├── 002__inventory_description_changes.sql # Per-article before/after description change history (inventory_description_changes)
+│   └── 003__mexal_document_types.sql          # Mexal document code lookup view (mexal_document_types)
 └── src/
     ├── __init__.py
     ├── main.py                                # Long-running daemon, workspace watcher, DuckDB UI & TCP proxy
@@ -57,6 +58,7 @@ csv-db/
 | `ARTICLE_1_ANAGRAPHIC` | `articles_1_anag_<YYYY-MM-DD>_<HH-MM>.csv` | `articles_1_anag_all` | `articles_1_anag` |
 | `ARTICLE_5_PRICES` | `articles_5_prices_<YYYY-MM-DD>_<HH-MM>.csv` | `articles_5_prices_all` | `articles_5_prices` |
 | `INVENTORY` | `inventory_<YYYYMMDD>_<YYYY-MM-DD>_<HH-MM>.csv` | `inventory_all` | `inventory` |
+| `WAREHOUSE_JOURNAL` | `warehouse_journal_<YYYYMMDD>_<YYYYMMDD>_<YYYY-MM-DD>_<HH-MM>.csv` | `warehouse_journal_all` | `warehouse_journal` |
 | `SUPPLIERS` | `(?:fornitori\|suppliers)_<YYYY-MM-DD>_<HH-MM>.csv` | `suppliers_all` | `suppliers` |
 | `ARTICLES_NATURES` | `articles_natures_<YYYY-MM-DD>_<HH-MM>.csv` | `articles_natures_all` | `articles_natures` |
 | `ARTICLES_CATEGORIES` | `articles_categories_<YYYY-MM-DD>_<HH-MM>.csv` | `articles_categories_all` | `articles_categories` |
@@ -150,7 +152,7 @@ All options can be configured via environment variables (used by [`docker-compos
 | :--- | :--- | :--- | :--- |
 | `DOWNLOAD_DIR` | `--csv-folder` | `/app/files/downloads` | Directory scanned recursively for `.csv` exports (mounted from `mex_puppet_files`). |
 | `SQL_SCRIPT_DIR` | `--sql-script-folder` | `/app/sql` (`csv-db/sql`) | Directory containing `===`-delimited `.sql` scripts executed in alphabetical order. |
-| `DATABASE_PATH` | `--database-path` | `:memory:` | DuckDB database file path (or `:memory:` for in-memory materialized CSV tables and views). |
+| `DATABASE_PATH` | `--database-path` | `/app/files/duckdb/csv_db.duckdb` *(Docker)* / `:memory:` *(CLI)* | DuckDB database file path (parent directory is created automatically; or `:memory:` for in-memory tables and views). |
 | `REFRESH_INTERVAL_SEC` | `--refresh-interval` | `30` | Seconds between workspace change checks (`0` disables periodic polling). |
 | `RECREATE_TABLES` | `--recreate-tables` / `--no-recreate-tables` | `false` | Force full reload of all `<group>_all` tables on each refresh (`false` incrementally syncs new/modified/deleted CSVs). |
 | `DUCKDB_UI_ENABLED` | `--ui` / `--no-ui` | `true` | Enable or disable the embedded DuckDB UI HTTP server. |
